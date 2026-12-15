@@ -137,6 +137,9 @@ class NearbyTransferActivity : ComponentActivity() {
             }
             val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                 if (uris.isNotEmpty() && connectedId != null) {
+                    uris.forEach { uri ->
+                        runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    }
                     runCatching { manager.sendFiles(connectedId!!, uris) }
                         .onFailure { status = "Could not queue files: ${it.localizedMessage ?: "unknown error"}" }
                 }
