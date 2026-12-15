@@ -49,17 +49,17 @@ import android.widget.VideoView
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
-private data class DropTheme(val name: String, val background: Color, val surface: Color, val accent: Color, val special: Boolean = false)
+private data class ShareTheme(val name: String, val background: Color, val surface: Color, val accent: Color, val special: Boolean = false)
 
-private val dropThemes = listOf(
-    DropTheme("Gold & Black", Color(0xFF08090C), Color(0xFF15171D), Color(0xFFFFC45B)),
-    DropTheme("Midnight Blue", Color(0xFF071321), Color(0xFF10243A), Color(0xFF65BDFF), true),
-    DropTheme("Emerald", Color(0xFF071712), Color(0xFF10271F), Color(0xFF55D6A4), true),
-    DropTheme("Royal Purple", Color(0xFF140D20), Color(0xFF251735), Color(0xFFC19AFF), true),
-    DropTheme("Crimson", Color(0xFF1B0B11), Color(0xFF2C141D), Color(0xFFFF788D), true),
-    DropTheme("Arctic", Color(0xFF0B171B), Color(0xFF17282D), Color(0xFF7BE2E5), true),
-    DropTheme("Rose Gold", Color(0xFF1C1210), Color(0xFF2C1D19), Color(0xFFE9A68D), true),
-    DropTheme("Silver", Color(0xFF111318), Color(0xFF22252D), Color(0xFFD8DEE9), true)
+private val shareThemes = listOf(
+    ShareTheme("Gold & Black", Color(0xFF08090C), Color(0xFF15171D), Color(0xFFFFC45B)),
+    ShareTheme("Midnight Blue", Color(0xFF071321), Color(0xFF10243A), Color(0xFF65BDFF), true),
+    ShareTheme("Emerald", Color(0xFF071712), Color(0xFF10271F), Color(0xFF55D6A4), true),
+    ShareTheme("Royal Purple", Color(0xFF140D20), Color(0xFF251735), Color(0xFFC19AFF), true),
+    ShareTheme("Crimson", Color(0xFF1B0B11), Color(0xFF2C141D), Color(0xFFFF788D), true),
+    ShareTheme("Arctic", Color(0xFF0B171B), Color(0xFF17282D), Color(0xFF7BE2E5), true),
+    ShareTheme("Rose Gold", Color(0xFF1C1210), Color(0xFF2C1D19), Color(0xFFE9A68D), true),
+    ShareTheme("Silver", Color(0xFF111318), Color(0xFF22252D), Color(0xFFD8DEE9), true)
 )
 
 private val ink = Color(0xFFF6F3EC)
@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val preset = dropThemes.firstOrNull { it.name == selectedThemeName } ?: dropThemes.first()
+            val preset = shareThemes.firstOrNull { it.name == selectedThemeName } ?: shareThemes.first()
             val accent = if (selectedThemeName == "Custom") Color(customAccent) else preset.accent
             val bg = if (selectedThemeName == "Custom") Color(customBackground) else preset.background
             val surface = if (selectedThemeName == "Custom") Color(0xFF191B21) else preset.surface
@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                statusText = if (granted) "Camera permission is ready for an active GOLD HAND session." else "Camera permission was not granted. You can enable it in Android settings."
+                statusText = if (granted) "Camera permission is ready for an active GOLD HAND · COMING LATER session." else "Camera permission was not granted. You can enable it in Android settings."
                 refreshKey++
             }
             val permissionsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
                         onBackgroundDiscover = { startBackgroundPresence(GoldDropPresenceService.ACTION_DISCOVER) },
                         onStopBackground = { stopBackgroundPresence() },
                         onCamera = {
-                            if (cameraGranted) statusText = "Camera is already allowed. GOLD HAND will use it only during an active session."
+                            if (cameraGranted) statusText = "Camera is already allowed. GOLD HAND · COMING LATER will use it only during an active session."
                             else cameraLauncher.launch(Manifest.permission.CAMERA)
                         },
                         onBattery = { openBatterySettings() },
@@ -253,7 +253,7 @@ private fun MainScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("GOLD DROP", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                Text("GOLD SHARE", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
                 Text("A little closer. A lot more connected.", color = muted, style = MaterialTheme.typography.bodySmall)
             }
             Box(Modifier.size(44.dp).clip(CircleShape).background(accent.copy(alpha = .13f)).border(1.dp, accent.copy(alpha = .35f), CircleShape), contentAlignment = Alignment.Center) {
@@ -274,12 +274,12 @@ private fun MainScreen(
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MiniPill("GOLD TOUCH", accent)
-                    MiniPill("GOLD HAND", accent)
+                    MiniPill("GOLD HAND · COMING LATER", accent)
                 }
             }
         }
 
-        SectionTitle("Appearance", "Make GOLD DROP yours.", accent)
+        SectionTitle("Appearance", "Make GOLD SHARE yours.", accent)
         SurfaceCard(surface) {
             Text("Selected look", color = muted, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.height(4.dp))
@@ -288,7 +288,7 @@ private fun MainScreen(
             Text("SPECIAL THEMES", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
             Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(dropThemes) { item ->
+                items(shareThemes) { item ->
                     Column(Modifier.width(78.dp).clickable { onSelectTheme(item.name) }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(54.dp).clip(CircleShape).background(item.background).border(if (themeName == item.name) 2.dp else 1.dp, if (themeName == item.name) item.accent else Color.White.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(22.dp).clip(CircleShape).background(item.accent))
@@ -345,9 +345,9 @@ private fun MainScreen(
             }
             Text("Your choice is saved on this phone and used in the connection screen.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
-        SectionTitle("Boot animation", "Personalize the animation shown when GOLD DROP opens.", accent)
+        SectionTitle("Boot animation", "Personalize the animation shown when GOLD SHARE opens.", accent)
         SurfaceCard(surface) {
-            Text(if (bootVideoSelected) "A gallery animation is selected." else "Using the built-in GOLD DROP light-wave animation.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (bootVideoSelected) "A gallery animation is selected." else "Using the built-in GOLD SHARE light-wave animation.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
             Button(onClick = onChooseBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Choose boot video from gallery") }
             if (bootVideoSelected) OutlinedButton(onClick = onResetBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Use default boot animation") }
@@ -362,7 +362,7 @@ private fun MainScreen(
             Spacer(Modifier.height(12.dp))
             StatusRow("Battery optimization", "Unrestricted mode helps reliability", batteryUnrestricted, accent)
             Spacer(Modifier.height(12.dp))
-            StatusRow("Camera", "Only required while using GOLD HAND", cameraGranted, accent)
+            StatusRow("Camera", "Only required while using GOLD HAND · COMING LATER", cameraGranted, accent)
             Spacer(Modifier.height(16.dp))
             Button(onClick = onActivate, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                 Text("Activate on this device", fontWeight = FontWeight.Bold)
@@ -375,20 +375,20 @@ private fun MainScreen(
 
         SectionTitle("Background connection", "Stay discoverable or keep searching after leaving the app.", accent)
         SurfaceCard(surface) {
-            Text("Choose one background mode. GOLD DROP will show an ongoing Android notification with a Stop action. You can leave the app; the service keeps the selected Nearby mode active while Android allows it.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text("Choose one background mode. GOLD SHARE will show an ongoing Android notification with a Stop action. You can leave the app; the service keeps the selected Nearby mode active while Android allows it.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
             Button(onClick = onBackgroundAdvertise, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Stay discoverable in background") }
             OutlinedButton(onClick = onBackgroundDiscover, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Search in background") }
             OutlinedButton(onClick = onStopBackground, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Stop background connection") }
-            Text("When a request arrives, accept or decline it from the notification. After acceptance, incoming files can be received while the app screen is closed. Sending a file still requires selecting it in GOLD DROP first.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text("When a request arrives, accept or decline it from the notification. After acceptance, incoming files can be received while the app screen is closed. Sending a file still requires selecting it in GOLD SHARE first.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
         SectionTitle("Privacy & special access", "Only enable what a feature genuinely needs.", accent)
         SurfaceCard(surface) {
-            StatusRow("Accessibility service", "Not required by the current GOLD DROP features", true, accent)
+            StatusRow("Accessibility service", "Not required by the current GOLD SHARE features", true, accent)
             Spacer(Modifier.height(10.dp))
             StatusRow("Display over other apps", "Not required for nearby file transfer", true, accent)
             Spacer(Modifier.height(10.dp))
-            Text("GOLD DROP does not ask for Accessibility or overlay access. Android permission prompts, camera access, notifications and battery settings remain under your control.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text("GOLD SHARE does not ask for Accessibility or overlay access. Android permission prompts, camera access, notifications and battery settings remain under your control.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
         SectionTitle("Xiaomi / HyperOS", "Extra steps for better background reliability.", accent)
@@ -397,21 +397,21 @@ private fun MainScreen(
             Spacer(Modifier.height(12.dp))
             OutlinedButton(onClick = onXiaomi, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open Xiaomi auto-start settings") }
             OutlinedButton(onClick = onBattery, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open Android battery settings") }
-            OutlinedButton(onClick = onAppSettings, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open GOLD DROP app settings") }
+            OutlinedButton(onClick = onAppSettings, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open GOLD SHARE app settings") }
         }
 
-        SectionTitle("Real nearby connection", "Discover another GOLD DROP device and transfer files.", accent)
+        SectionTitle("Real nearby connection", "Discover another GOLD SHARE device and transfer files.", accent)
         SurfaceCard(surface) {
             Text("Connect two Android phones using encrypted peer-to-peer transport. Both users must approve the connection.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onOpenTransfer, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Open GOLD DROP connection", fontWeight = FontWeight.Bold) }
+            Button(onClick = onOpenTransfer, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Open GOLD SHARE connection", fontWeight = FontWeight.Bold) }
         }
 
         SectionTitle("Sharing modes", "Each mode asks only for what it needs.", accent)
         SurfaceCard(surface) {
             ModeCard("GOLD TOUCH", "Discover a nearby device with Bluetooth LE.", "Set up nearby access", accent, onActivate)
             HorizontalDivider(color = Color.White.copy(alpha = .08f), modifier = Modifier.padding(vertical = 14.dp))
-            ModeCard("GOLD HAND", "Use a hand gesture to present a selected file.", "Allow camera for GOLD HAND", accent, onCamera)
+            ModeCard("GOLD HAND · COMING LATER", "Use a hand gesture to present a selected file.", "Allow camera for GOLD HAND · COMING LATER", accent, onCamera)
         }
         Text("Android always keeps final control of permissions and background limits. Activation prepares the device; it cannot guarantee permanent background discovery on every phone.", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp, bottom = 28.dp))
     }
@@ -444,7 +444,7 @@ private fun BootIntro(accent: Color, background: Color, customMedia: Uri?) {
             AndroidView(factory = { video }, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .30f)))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("GOLD DROP", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
+                Text("GOLD SHARE", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
                 Text("CONNECTING WORLDS", color = accent, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.2.sp)
             }
         } else {
@@ -485,7 +485,7 @@ private fun BootIntro(accent: Color, background: Color, customMedia: Uri?) {
                 Text("✦", color = background, style = MaterialTheme.typography.headlineMedium)
             }
             Spacer(Modifier.height(22.dp))
-            Text("GOLD DROP", color = ink, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
+            Text("GOLD SHARE", color = ink, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
             Spacer(Modifier.height(7.dp))
             Text("CONNECTING WORLDS", color = accent, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.2.sp)
         }
