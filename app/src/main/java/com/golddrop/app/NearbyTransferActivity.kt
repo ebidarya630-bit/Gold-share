@@ -12,6 +12,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.sin
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -122,7 +133,9 @@ class NearbyTransferActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(night).padding(20.dp)) {
                     Text("GOLD DROP", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
                     Text("NEARBY CONNECTION", style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = 2.sp)
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
+                    ConnectionWave(connected = connectedId != null, accent = gold)
+                    Spacer(Modifier.height(14.dp))
                     Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp)) {
                             Text(status, color = Color.White, style = MaterialTheme.typography.bodyMedium)
@@ -371,5 +384,55 @@ private class GoldDropNearbyManager(private val context: Context) {
         client.stopDiscovery()
         client.stopAllEndpoints()
         connected.clear()
+    }
+}
+
+ 
+@Composable
+private fun ConnectionWave(connected: Boolean, accent: Color) {
+    val transition = rememberInfiniteTransition(label = "goldDropWave")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (connected) 1900 else 3200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "waveTravel"
+    )
+    Canvas(Modifier.fillMaxWidth().height(116.dp)) {
+        val w = size.width
+        val h = size.height
+        val headY = progress * h
+        drawRect(
+            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(accent.copy(alpha = if (connected) .22f else .08f), Color.Transparent),
+                startY = 0f,
+                endY = h * .72f
+            ),
+            size = size
+        )
+        for (ring in 0..2) {
+            val y = (headY - ring * 22.dp.toPx()).coerceAtLeast(0f)
+            if (headY >= ring * 22.dp.toPx()) {
+                val path = Path().apply {
+                    moveTo(0f, y)
+                    val segments = 48
+                    for (i in 0..segments) {
+                        val x = w * i / segments
+                        val ripple = sin((i.toFloat() / segments * Math.PI * 3.0) + ring * .8).toFloat()
+                        val yy = y + ripple * (5.dp.toPx() + ring * 1.5.dp.toPx())
+                        lineTo(x, yy)
+                    }
+                }
+                drawPath(path, accent.copy(alpha = if (connected) .10f else .035f), style = Stroke(width = 13.dp.toPx()))
+                drawPath(path, accent.copy(alpha = if (connected) .72f else .20f), style = Stroke(width = 1.7.dp.toPx()))
+            }
+        }
+        drawCircle(
+            color = accent.copy(alpha = if (connected) .8f else .28f),
+            radius = if (connected) 4.dp.toPx() else 2.dp.toPx(),
+            center = Offset(w / 2f, headY.coerceIn(2.dp.toPx(), h - 2.dp.toPx()))
+        )
     }
 }
