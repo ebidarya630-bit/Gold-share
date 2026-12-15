@@ -25,10 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
-import com.google.android.gms.common.api.Status
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -121,7 +121,7 @@ class NearbyTransferActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(primary = gold, background = night, surface = panel, onSurface = Color.White, onBackground = Color.White)) {
                 Column(Modifier.fillMaxSize().background(night).padding(20.dp)) {
                     Text("GOLD DROP", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
-                    Text("NEARBY CONNECTION", style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp))
+                    Text("NEARBY CONNECTION", style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(18.dp))
                     Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp)) {
