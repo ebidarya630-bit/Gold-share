@@ -1,49 +1,49 @@
 # GOLD SHARE
 
-GOLD SHARE is the Android sharing app. Its first available transfer mode is **GOLD DROP**, for nearby device-to-device sharing. **GOLD HAND** is a planned second mode and will be developed only after GOLD DROP is complete and tested. It is being developed around two experiences:
+GOLD SHARE is an Android nearby-sharing app with two planned experiences:
 
-- **GOLD TOUCH** — discover a nearby GOLD DROP device and establish a mutually approved connection.
-- **GOLD HAND** — a planned gesture-driven sharing experience. Camera gesture recognition is not implemented yet.
+- **GOLD DROP** — the first mode being developed: discover nearby devices, approve a private session, and send or receive files.
+- **GOLD HAND** — the second planned mode. It is intentionally not being developed until GOLD DROP is complete, stable, and tested on real devices.
 
-## Try the web connection preview
+## GOLD DROP experience
 
-GitHub Pages hosts a browser-only interaction simulator for the planned two-phone connection UI:
+1. Install the same GOLD SHARE build on two Android devices.
+2. On one phone, choose **Be discoverable**.
+3. On the other phone, choose **Find devices**.
+4. Select the nearby device. Both phones must approve the connection.
+5. Once connected, either side can choose a file to send. The other side receives it and chooses where to save it.
 
-**https://ebidarya630-bit.github.io/Gold-share/**
+The connected screen is designed around a clear two-way workflow: send a file, wait for incoming files, view transfer progress, and explicitly end the secure session.
 
-The web preview is deliberately marked as a simulation. It does not scan for nearby phones, upload files, or transfer data.
+## Interactive web preview
 
-## Android peer-to-peer prototype
+GitHub Pages hosts a browser-only simulator:
 
-The Android app now includes a first Nearby Connections implementation:
+https://ebidarya630-bit.github.io/Gold-share/
 
-1. Install the same GOLD DROP build on two Android devices.
-2. On phone A, open **GOLD DROP connection** and choose **Be discoverable**.
-3. On phone B, open the same screen and choose **Find devices**.
-4. Tap the discovered phone and approve the connection on both devices.
-5. Choose a file and send it. The receiving phone can then choose where to save it.
+The preview demonstrates the visual flow only. It does not scan for nearby phones or transfer real files.
 
-The transport uses Google Play services Nearby Connections, which combines available local radios and supports offline peer-to-peer data exchange. The connection is encrypted by the Nearby Connections transport. Both users must approve the connection.
+## Android transport
 
-## Build
+The Android prototype uses Google Play services Nearby Connections for peer-to-peer discovery and data transfer. Both users must approve the connection. Compatible Google Play services are required on both devices.
 
-GitHub Actions builds a debug APK on pushes to `main`:
+## Current development scope
 
-- Open **Actions → Android build**.
-- Open the latest successful run.
-- Download the `GOLD-DROP-debug` artifact.
+Only GOLD DROP is in active development. GOLD HAND gesture detection, camera-based interactions, and its transfer workflow are deferred until GOLD DROP has passed build checks and real-device testing.
 
-## Important prototype limits
+## Build and testing
 
-- Real device-to-device operation still needs testing on two physical Android phones, including Xiaomi HyperOS.
-- Nearby Connections requires compatible Google Play services on both phones. Devices without Google Play services need a separate transport implementation.
-- This first transfer screen runs while the app is open. It does not promise permanent background discovery. Android/OEM background restrictions remain in force.
-- GOLD HAND camera-based hand tracking and the NameDrop-like top-edge interaction are not yet connected to the transport layer.
-- Received files are staged in the app-specific Received folder; the receiver explicitly chooses a destination using Android's document picker.
-- Do not use this prototype for sensitive files until security review, device testing, and release hardening are complete.
+GitHub Actions runs an Android debug build when changes are pushed to `main`. A successful build is not a substitute for testing on two physical Android phones, including Xiaomi HyperOS devices.
+
+Important remaining validation:
+- Pairing and reconnecting two physical phones.
+- Sending and receiving different file types and larger files.
+- Handling interruptions, canceled transfers, duplicate filenames, and low storage.
+- Verifying background discovery and receive behavior under Android and HyperOS battery restrictions.
+- Reviewing security and privacy before production release.
 
 ## Platform permissions
 
-Permissions are requested only when the user starts nearby sharing. GOLD DROP does not request Accessibility, overlay, background location, or broad storage access. Android permission prompts and battery settings remain under the user's control.
+Permissions are requested when the relevant sharing feature is used. GOLD SHARE does not require Accessibility, overlay, or broad storage permissions. Android permission prompts and battery settings remain under the user's control.
 
 See [Android permissions and platform notes](docs/ANDROID_PERMISSIONS.md).
