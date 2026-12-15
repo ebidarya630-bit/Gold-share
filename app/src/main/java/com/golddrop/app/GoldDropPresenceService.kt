@@ -39,18 +39,12 @@ class GoldDropPresenceService : Service() {
 
     private val lifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
-            if (endpointId == outgoingEndpointId) {
-                // The user already approved this outgoing request by tapping Connect.
-                client.acceptConnection(endpointId, payloadCallback)
-                    .addOnSuccessListener { updateNotification("Connected to ${info.endpointName}. Waiting for the other phone to approve.") }
-                    .addOnFailureListener { updateNotification("Could not confirm outgoing connection: ${it.localizedMessage}") }
-            } else {
-                pendingEndpointId = endpointId
-                updateNotification(
-                    "Connection request from ${info.endpointName}. Review before sharing.",
-                    listOf("Accept" to ACTION_ACCEPT, "Decline" to ACTION_DECLINE)
-                )
-            }
+            pendingEndpointId = endpointId
+            val direction = if (endpointId == outgoingEndpointId) "Confirm your connection to" else "Connection request from"
+            updateNotification(
+                "$direction ${info.endpointName}. Compare security code ${info.authenticationDigits} on both phones before accepting.",
+                listOf("Accept" to ACTION_ACCEPT, "Decline" to ACTION_DECLINE)
+            )
         }
 
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
