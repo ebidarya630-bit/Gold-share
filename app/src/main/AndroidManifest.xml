@@ -31,7 +31,14 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <service android:name=".GoldDropPresenceService" android:exported="false" android:foregroundServiceType="connectedDevice" />
-        <activity android:name=".NearbyTransferActivity" android:exported="false" />
+        <activity android:name=".NearbyTransferActivity" android:exported="true" android:label="GOLD DROP · GOLD SHARE">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <activity android:name=".GoldHandActivity" android:exported="true" android:label="GOLD HAND · GOLD SHARE">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
