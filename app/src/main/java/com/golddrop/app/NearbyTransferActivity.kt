@@ -2,6 +2,7 @@ package com.golddrop.app
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
 import java.io.File
@@ -296,6 +298,16 @@ class NearbyTransferActivity : ComponentActivity() {
                                             Text(file.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                             Text("${file.length() / 1024} KB · Ready to save", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                         }
+                                        val mime = java.net.URLConnection.guessContentTypeFromName(file.name) ?: "application/octet-stream"
+                                        val fileUri = FileProvider.getUriForFile(this@NearbyTransferActivity, "${packageName}.files", file)
+                                        TextButton(onClick = {
+                                            val view = Intent(Intent.ACTION_VIEW).setDataAndType(fileUri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            runCatching { startActivity(view) }.onFailure { status = "No app can open this file type." }
+                                        }) { Text("Open") }
+                                        TextButton(onClick = {
+                                            val share = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, fileUri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            startActivity(Intent.createChooser(share, "Share with…"))
+                                        }) { Text("Share") }
                                         TextButton(onClick = { receivedFile = file; savePicker.launch(file.name) }) { Text("Save") }
                                     }
                                 }
