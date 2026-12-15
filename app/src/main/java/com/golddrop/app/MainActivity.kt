@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
             var showCustom by remember { mutableStateOf(false) }
             var showIntro by remember { mutableStateOf(true) }
             var refreshKey by remember { mutableIntStateOf(0) }
-            var language by remember { mutableStateOf(prefs.getString("language", "en") ?: "en") }
+            var language by remember { mutableStateOf(getSharedPreferences("gold_share_settings", MODE_PRIVATE).getString("language", "en") ?: "en") }
             var dropEnabled by remember { mutableStateOf(getSharedPreferences("gold_drop_background", MODE_PRIVATE).getBoolean("enabled", false)) }
             var dropMode by remember { mutableStateOf(getSharedPreferences("gold_drop_background", MODE_PRIVATE).getString("mode", GoldDropPresenceService.ACTION_ADVERTISE) ?: GoldDropPresenceService.ACTION_ADVERTISE) }
             var statusText by remember { mutableStateOf("Your device setup is ready to check.") }
@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
                         language = language, dropEnabled = dropEnabled, dropMode = dropMode,
                         onToggleLanguage = {
                             language = if (language == "en") "fa" else "en"
-                            prefs.edit().putString("language", language).apply()
+                            getSharedPreferences("gold_share_settings", MODE_PRIVATE).edit().putString("language", language).apply()
                             refreshKey++
                         },
                         onToggleDrop = { enabled ->
