@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         val background = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
-        if (background.getBoolean("enabled", false)) {
+        if (background.getBoolean("enabled", false) && !GoldDropPresenceService.isActive) {
             val mode = background.getString("mode", GoldDropPresenceService.ACTION_ADVERTISE) ?: GoldDropPresenceService.ACTION_ADVERTISE
             runCatching {
                 ContextCompat.startForegroundService(
