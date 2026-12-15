@@ -125,6 +125,37 @@ class MainActivity : ComponentActivity() {
                 else permissionsLauncher.launch(missing.toTypedArray())
             }
 
+            fun startBackgroundPresence(action: String) {
+                val required = buildList {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        add(Manifest.permission.BLUETOOTH_SCAN)
+                        add(Manifest.permission.BLUETOOTH_ADVERTISE)
+                        add(Manifest.permission.BLUETOOTH_CONNECT)
+                    } else {
+                        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    }
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        add(Manifest.permission.POST_NOTIFICATIONS)
+                        add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                    }
+                }
+                val missing = required.distinct().filter { ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED }
+                if (missing.isNotEmpty()) {
+                    statusText = "Allow the requested permissions, then tap the background button again."
+                    permissionsLauncher.launch(missing.toTypedArray())
+                    return
+                }
+                val serviceIntent = Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(action)
+                runCatching { ContextCompat.startForegroundService(this@MainActivity, serviceIntent) }
+                    .onSuccess { statusText = "Background presence requested. Use the ongoing notification to stop it." }
+                    .onFailure { statusText = "Could not start background presence: " + (it.localizedMessage ?: "system restriction") }
+            }
+
+            fun stopBackgroundPresence() {
+                startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_STOP))
+                statusText = "Background presence stop requested."
+            }
             fun openBatterySettings() {
                 val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 runCatching { startActivity(intent) }.onFailure {
@@ -169,6 +200,9 @@ class MainActivity : ComponentActivity() {
                         notificationsGranted = notificationsGranted, batteryUnrestricted = batteryUnrestricted,
                         statusText = statusText, refreshKey = refreshKey,
                         onActivate = { requestNearby() },
+                        onBackgroundAdvertise = { startBackgroundPresence(GoldDropPresenceService.ACTION_ADVERTISE) },
+                        onBackgroundDiscover = { startBackgroundPresence(GoldDropPresenceService.ACTION_DISCOVER) },
+                        onStopBackground = { stopBackgroundPresence() },
                         onCamera = {
                             if (cameraGranted) statusText = "Camera is already allowed. GOLD HAND will use it only during an active session."
                             else cameraLauncher.launch(Manifest.permission.CAMERA)
@@ -196,7 +230,9 @@ private fun MainScreen(
     onCustomAccent: (Int) -> Unit, onCustomBackground: (Int) -> Unit,
     customAccent: Int, customBackground: Int,
     nearbyGranted: Boolean, cameraGranted: Boolean, notificationsGranted: Boolean, batteryUnrestricted: Boolean,
-    statusText: String, refreshKey: Int, onActivate: () -> Unit, onCamera: () -> Unit,
+    statusText: String, refreshKey: Int, onActivate: () -> Unit,
+    onBackgroundAdvertise: () -> Unit, onBackgroundDiscover: () -> Unit, onStopBackground: () -> Unit,
+    onCamera: () -> Unit,
     onBattery: () -> Unit, onXiaomi: () -> Unit, onAppSettings: () -> Unit, onRefresh: () -> Unit, onOpenTransfer: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -314,6 +350,15 @@ private fun MainScreen(
         }
 
 
+        SectionTitle("Background connection", "Stay discoverable or keep searching after leaving the app.", accent)
+        SurfaceCard(surface) {
+            Text("Choose one background mode. GOLD DROP will show an ongoing Android notification with a Stop action. You can leave the app; the service keeps the selected Nearby mode active while Android allows it.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onBackgroundAdvertise, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Stay discoverable in background") }
+            OutlinedButton(onClick = onBackgroundDiscover, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Search in background") }
+            OutlinedButton(onClick = onStopBackground, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Stop background connection") }
+            Text("A connection request currently asks you to open GOLD DROP to review it. Background file receiving and accepting requests without opening the app will be a later step.", color = muted, style = MaterialTheme.typography.bodySmall)
+        }
         SectionTitle("Privacy & special access", "Only enable what a feature genuinely needs.", accent)
         SurfaceCard(surface) {
             StatusRow("Accessibility service", "Not required by the current GOLD DROP features", true, accent)
