@@ -2,6 +2,7 @@ package com.golddrop.app
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Bitmap
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -14,7 +15,6 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
-import androidx.camera.core.toBitmap
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.animateFloatAsState
@@ -382,7 +382,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                         try {
                             if (imageProxy.image == null) return@setAnalyzer
-                            val bitmap = imageProxy.toBitmap()
+                            val bitmap = imageProxyToBitmap(imageProxy)
                             val mpImage = BitmapImageBuilder(bitmap).build()
                             val timestamp = imageProxy.imageInfo.timestamp / 1_000_000L
                             val processing = ImageProcessingOptions.builder().setRotationDegrees(imageProxy.imageInfo.rotationDegrees).build()
@@ -589,4 +589,42 @@ private fun queryDisplayName(context: android.content.Context, uri: Uri): String
         if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
     }
     return name
+}
+
+@androidx.camera.core.ExperimentalGetImage
+private fun imageProxyToBitmap(image: androidx.camera.core.ImageProxy): Bitmap {
+    val width = image.width
+    val height = image.height
+    val planes = image.planes
+    val yPlane = planes[0]
+    val uPlane = planes[1]
+    val vPlane = planes[2]
+    val yBuffer = yPlane.buffer
+    val uBuffer = uPlane.buffer
+    val vBuffer = vPlane.buffer
+    val yBase = yBuffer.position()
+    val uBase = uBuffer.position()
+    val vBase = vBuffer.position()
+    val pixels = IntArray(width * height)
+    for (row in 0 until height) {
+        val yRow = yBase + row * yPlane.rowStride
+        val uvRow = uBase + (row shr 1) * uPlane.rowStride
+        val vvRow = vBase + (row shr 1) * vPlane.rowStride
+        for (col in 0 until width) {
+            val yValue = (yBuffer.get(yRow + col * yPlane.pixelStride).toInt() and 0xff).coerceAtLeast(16)
+            val uvCol = (col shr 1)
+            val uValue = (uBuffer.get(uvRow + uvCol * uPlane.pixelStride).toInt() and 0xff) - 128
+            val vValue = (vBuffer.get(vvRow + uvCol * vPlane.pixelStride).toInt() and 0xff) - 128
+            val y1192 = 1192 * (yValue - 16).coerceAtLeast(0)
+            val red = (y1192 + 1634 * vValue).coerceIn(0, 262143)
+            val green = (y1192 - 833 * vValue - 400 * uValue).coerceIn(0, 262143)
+            val blue = (y1192 + 2066 * uValue).coerceIn(0, 262143)
+            pixels[row * width + col] =
+                (0xff shl 24) or
+                ((red shr 10) shl 16) or
+                ((green shr 10) shl 8) or
+                (blue shr 10)
+        }
+    }
+    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 }
