@@ -480,7 +480,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     cameraSessionActive = true
                     remoteReady = false
                     fileReadyAnimation = false
-                    else if (!cameraGranted || !nearbyGranted) { requestPermissions(); status = "Grant camera and nearby permissions first." }
+                    if (!cameraGranted || !nearbyGranted) { requestPermissions(); status = "Grant camera and nearby permissions first." }
                     else {
                         client.stopDiscovery()
                         client.stopAdvertising()
