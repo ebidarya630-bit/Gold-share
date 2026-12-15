@@ -190,7 +190,7 @@ class GoldDropPresenceService : Service() {
     private fun finishFileIfReady(id: Long) {
         val payload = completedPayloads[id] ?: return
         val name = fileNames[id] ?: return
-        val uri = payload.asFile().asUri()
+        val uri = payload.asFile()?.asUri() ?: return
         try {
             val source = contentResolver.openInputStream(uri) ?: error("Received file is unavailable")
             val folder = File(getExternalFilesDir(null), "Received").apply { mkdirs() }
