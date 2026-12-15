@@ -1,49 +1,59 @@
 # GOLD SHARE
 
-GOLD SHARE is an Android nearby-sharing app with two distinct handoff experiences:
+**GOLD SHARE is an Android application.** The native Android app is the product; there is no HTML simulator or web-app version.
 
-- **GOLD DROP** — nearby device discovery and direct file transfer.
-- **GOLD HAND** — gesture-triggered handoff: the sender presents a selected file with a fist, and the receiver opens a palm to release the transfer.
+## Two sharing experiences
 
-## GOLD DROP
+### GOLD DROP — nearby file transfer
 
-1. On one phone, choose **Be discoverable**; on the other, choose **Find devices**.
-2. Select the peer and compare the security digits shown on both phones.
-3. Both users approve the connection.
-4. Either connected phone can select one or multiple files to send.
-5. The receiving phone sees progress, receives files into its private Received folder, and chooses where to save them.
-6. Transfer history, cancellation, and session controls are available.
+GOLD DROP is the primary sharing mode. It uses Google Play services Nearby Connections to discover nearby GOLD SHARE devices and transfer selected files directly between connected phones.
 
-## GOLD HAND
+Current flow:
+1. One phone chooses **Be discoverable** and the other chooses **Find devices**.
+2. The phones request a connection and display an authentication code.
+3. Both people compare the codes and approve the connection.
+4. Either connected phone can select files using Android's document picker.
+5. The receiving phone gets transfer progress and can save received files.
 
-GOLD HAND is available from the app and as an Android share target.
+Background presence is a separate, user-started feature. Android and device-manufacturer battery policies can pause or stop background discovery. Background presence is not a promise of unattended file transfer.
 
-1. In Gallery, Photos, Files, a browser or another compatible app, select an item and choose **Share → GOLD HAND · GOLD SHARE**. You can also choose files inside GOLD HAND.
-2. On the sender, tap **Prepare to send**. On the receiver, tap **Ready to receive**.
-3. Compare the Nearby security digits and approve the connection on both phones.
-4. The sender makes a fist in front of the active camera. The selected-file card animates backward and the sender signals readiness.
-5. The receiver opens a palm in front of the active camera. GOLD HAND releases the selected files over the Nearby connection.
-6. Received items appear in the in-app list with **Open**, **Save**, and **Share** actions.
+### GOLD HAND — gesture-assisted handoff
 
-The hand-recognition model is downloaded once on first use and cached privately on the device. An internet connection is needed for that first download; subsequent gesture recognition runs on-device. Camera use is limited to an explicitly active GOLD HAND session. The app does not read other apps' screens or keep the camera running in the background.
+GOLD HAND is a separate gesture-based transfer mode.
 
-## Android transport and requirements
+1. Select a file inside GOLD HAND, or use Android's Share action from Gallery, Photos, Files, or another compatible app.
+2. The sender chooses **Prepare to send** and the receiver chooses **Ready to receive**.
+3. Both phones establish and approve a Nearby connection using the displayed authentication digits.
+4. The sender makes a fist in front of the **sender phone's** camera to present the selected file.
+5. The receiver opens a palm in front of the **receiver phone's own camera** to authorize the handoff.
+6. The sender transfers the file; the receiver can open, save, or share it from GOLD HAND.
 
-GOLD DROP and GOLD HAND use Google Play services Nearby Connections for peer discovery and peer-to-peer data transfer. Both phones need compatible Google Play services. Camera, Nearby, notification, and other Android permissions remain under the user's control.
+Gesture recognition runs on-device after the MediaPipe model is downloaded and cached on first use. The first download needs internet. Camera access is limited to an explicitly active foreground GOLD HAND session. Android does not allow this app to silently inspect arbitrary screens in other apps; sharing from those apps must use their Android Share action or the in-app picker.
 
-## Interactive web preview
+## Platform and privacy
 
-https://ebidarya630-bit.github.io/Gold-share/
+- Native Android implementation using Kotlin and Jetpack Compose.
+- Minimum Android version: API 26 (Android 8.0).
+- Nearby transfer requires compatible Google Play services on both phones.
+- Camera is used only for an active GOLD HAND session.
+- The app does not request Accessibility or overlay permissions for the current feature set.
+- Android permission prompts and background-execution restrictions remain under user and system control.
 
-The browser preview is a visual simulator only. It does not discover Android devices or transfer real files.
+## Build
 
-## Release validation
+GitHub Actions builds the Android debug APK on pushes and pull requests to `main`.
 
-Neither mode should be considered production-ready until:
-- The Android debug build succeeds on the current main commit.
-- Two physical phones complete bidirectional connection and file-transfer tests.
-- Images, videos, documents, multi-file batches, cancellation, duplicate filenames, large files, low-storage, and interrupted-transfer behavior are checked.
-- GOLD HAND fist/open-palm recognition is tested in varied lighting, hand positions, and on supported devices, including Xiaomi HyperOS.
-- First-run model download, offline relaunch, security, privacy, and cleanup behavior are reviewed.
+Open the **Actions** tab in this repository, select the latest **Android build** run, and download the `GOLD-SHARE-GOLD-DROP-debug` artifact after the run succeeds.
 
-GOLD HAND is a separate mode; its implementation does not change the GOLD DROP transport flow.
+## Release-readiness checklist
+
+A successful CI build is not the same as a production release. Before publishing, validate on at least two physical Android phones:
+
+- Discovery, secure connection approval, and bidirectional transfers.
+- Photos, videos, documents, multiple files, large files, duplicate names, and interrupted transfers.
+- Cancel/retry behavior, storage limits, and cleanup.
+- GOLD HAND gesture accuracy in different lighting, distances, and hand positions.
+- First-run model download, offline relaunch, Xiaomi HyperOS behavior, and permission-denial recovery.
+- Battery use, privacy disclosures, accessibility, localization, and release signing.
+
+GOLD DROP remains the primary mode. GOLD HAND is an additional transfer experience and must not compromise GOLD DROP stability.
