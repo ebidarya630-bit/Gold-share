@@ -225,7 +225,8 @@ class MainActivity : ComponentActivity() {
                         onXiaomi = { openXiaomiAutostart() },
                         onAppSettings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
                         onRefresh = { refreshKey++; statusText = "Device permissions and battery status refreshed." },
-                        onOpenTransfer = { startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_STOP)); startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) }
+                        onOpenTransfer = { startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_STOP)); startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) },
+                        onOpenGoldHand = { startActivity(Intent(this@MainActivity, GoldHandActivity::class.java)) }
                     )
                     AnimatedVisibility(visible = showIntro) {
                         BootIntro(accent = accent, background = bg, customMedia = bootVideoUri)
@@ -248,7 +249,7 @@ private fun MainScreen(
     statusText: String, refreshKey: Int, onActivate: () -> Unit,
     onBackgroundAdvertise: () -> Unit, onBackgroundDiscover: () -> Unit, onStopBackground: () -> Unit,
     onCamera: () -> Unit,
-    onBattery: () -> Unit, onXiaomi: () -> Unit, onAppSettings: () -> Unit, onRefresh: () -> Unit, onOpenTransfer: () -> Unit
+    onBattery: () -> Unit, onXiaomi: () -> Unit, onAppSettings: () -> Unit, onRefresh: () -> Unit, onOpenTransfer: () -> Unit, onOpenGoldHand: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -274,7 +275,7 @@ private fun MainScreen(
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MiniPill("GOLD DROP · ACTIVE", accent)
-                    MiniPill("GOLD HAND · COMING LATER", accent)
+                    MiniPill("GOLD HAND · GESTURE MODE", accent)
                 }
             }
         }
@@ -362,7 +363,7 @@ private fun MainScreen(
             Spacer(Modifier.height(12.dp))
             StatusRow("Battery optimization", "Unrestricted mode helps reliability", batteryUnrestricted, accent)
             Spacer(Modifier.height(12.dp))
-            StatusRow("Camera", "Only required while using GOLD HAND · COMING LATER", cameraGranted, accent)
+            StatusRow("Camera", "Required while using an active GOLD HAND camera session", cameraGranted, accent)
             Spacer(Modifier.height(16.dp))
             Button(onClick = onActivate, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                 Text("Activate on this device", fontWeight = FontWeight.Bold)
@@ -411,7 +412,7 @@ private fun MainScreen(
         SurfaceCard(surface) {
             ModeCard("GOLD TOUCH", "Discover a nearby device with Bluetooth LE.", "Set up nearby access", accent, onActivate)
             HorizontalDivider(color = Color.White.copy(alpha = .08f), modifier = Modifier.padding(vertical = 14.dp))
-            ModeCard("GOLD HAND · COMING LATER", "Use a hand gesture to present a selected file.", "Allow camera for GOLD HAND · COMING LATER", accent, onCamera)
+            ModeCard("GOLD HAND", "Present a selected image, video or file with a fist; open your palm on the other phone to complete the handoff.", "Open GOLD HAND", accent, onOpenGoldHand)
         }
         Text("Android always keeps final control of permissions and background limits. Activation prepares the device; it cannot guarantee permanent background discovery on every phone.", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp, bottom = 28.dp))
     }
