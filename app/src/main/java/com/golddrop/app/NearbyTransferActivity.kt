@@ -68,6 +68,9 @@ class NearbyTransferActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (GoldDropPresenceService.isActive) {
+            startService(Intent(this, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_PAUSE_FOR_FOREGROUND))
+        }
         manager = GoldDropNearbyManager(this)
         currentMode = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
             .getString("mode", GoldDropPresenceService.ACTION_DISCOVER) ?: GoldDropPresenceService.ACTION_DISCOVER
