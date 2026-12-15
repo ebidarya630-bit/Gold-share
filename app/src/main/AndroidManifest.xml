@@ -42,6 +42,7 @@
             </intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
         </service>
+        <activity android:name=".GoldDropTouchActivity" android:exported="false" android:label="GOLD DROP Connected" />
         <activity android:name=".NearbyTransferActivity" android:exported="true" android:label="GOLD DROP · GOLD SHARE">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
