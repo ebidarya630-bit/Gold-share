@@ -113,8 +113,22 @@ class MainActivity : ComponentActivity() {
                 statusText = if (granted) "Camera permission is ready for an active GOLD HAND session." else "Camera permission was not granted. You can enable it in Android settings."
                 refreshKey++
             }
+            var pendingBackgroundAction by remember { mutableStateOf<String?>(null) }
             val permissionsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-                statusText = if (result.values.all { it }) "Nearby permissions are enabled." else "Some permissions are still off. You can retry whenever you like."
+                val action = pendingBackgroundAction
+                pendingBackgroundAction = null
+                if (result.values.all { it }) {
+                    if (action != null) {
+                        val serviceIntent = Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(action)
+                        runCatching { ContextCompat.startForegroundService(this@MainActivity, serviceIntent) }
+                            .onSuccess { statusText = "Nearby permissions granted. GOLD DROP background mode is starting." }
+                            .onFailure { statusText = "Could not start GOLD DROP: ${it.localizedMessage ?: "system restriction"}" }
+                    } else {
+                        statusText = "Nearby permissions are enabled."
+                    }
+                } else {
+                    statusText = "Some permissions are still off. GOLD DROP was not started."
+                }
                 refreshKey++
             }
 
@@ -155,7 +169,8 @@ class MainActivity : ComponentActivity() {
                 }
                 val missing = required.distinct().filter { ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED }
                 if (missing.isNotEmpty()) {
-                    statusText = "Allow the requested permissions, then tap the background button again."
+                    pendingBackgroundAction = action
+                    statusText = "Allow the requested permissions. GOLD DROP will start automatically afterward."
                     permissionsLauncher.launch(missing.toTypedArray())
                     return
                 }
