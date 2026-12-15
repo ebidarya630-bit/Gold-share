@@ -45,6 +45,7 @@ import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 
 private const val GOLD_DROP_SERVICE_ID = "com.golddrop.app.nearby.v1"
+private const val MAX_FOREGROUND_RECEIVE_BYTES = 250L * 1024L * 1024L
 private val gold = Color(0xFFFFC45B)
 private val night = Color(0xFF090A0D)
 private val panel = Color(0xFF17191F)
@@ -364,10 +365,11 @@ private class GoldDropNearbyManager(private val context: Context) {
         val name = fileNames[id] ?: return
         val safeName = name.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "received_file" }
         val uri = payload.asFile()?.asUri() ?: return
+        var target: File? = null
         try {
             val input = context.contentResolver.openInputStream(uri) ?: error("Received file is unavailable")
             val folder = File(context.getExternalFilesDir(null), "Received").apply { mkdirs() }
-            var target = File(folder, safeName)
+            target = File(folder, safeName)
             var suffix = 1
             while (target.exists()) {
                 val base = safeName.substringBeforeLast('.', safeName)
@@ -375,7 +377,19 @@ private class GoldDropNearbyManager(private val context: Context) {
                 target = File(folder, if (ext.isBlank()) "$base ($suffix)" else "$base ($suffix).$ext")
                 suffix++
             }
-            input.use { source -> FileOutputStream(target).use { output -> source.copyTo(output) } }
+            input.use { source ->
+                FileOutputStream(target).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_FOREGROUND_RECEIVE_BYTES) { "File exceeds the 250 MB foreground receive limit" }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
             context.contentResolver.delete(uri, null, null)
             completedFiles.remove(id)
             pendingFiles.remove(id)
@@ -383,6 +397,11 @@ private class GoldDropNearbyManager(private val context: Context) {
             listener?.onReceived(target)
             listener?.onTransferFinished(target.name, true, true)
         } catch (error: Exception) {
+            target?.delete()
+            completedFiles.remove(id)
+            pendingFiles.remove(id)
+            fileNames.remove(id)
+            listener?.onTransferFinished(safeName, true, false)
             listener?.onStatus("Could not prepare received file: ${error.localizedMessage ?: "unknown error"}")
         }
     }
