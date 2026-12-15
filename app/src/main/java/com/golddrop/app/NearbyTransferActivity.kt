@@ -62,6 +62,7 @@ class NearbyTransferActivity : ComponentActivity() {
             val peers = remember { mutableStateListOf<NearbyPeer>() }
             var pendingId by remember { mutableStateOf<String?>(null) }
             var pendingName by remember { mutableStateOf("") }
+            var pendingDigits by remember { mutableStateOf("") }
             var connectedId by remember { mutableStateOf<String?>(null) }
             var transferProgress by remember { mutableFloatStateOf(0f) }
             var transferLabel by remember { mutableStateOf("") }
@@ -80,13 +81,15 @@ class NearbyTransferActivity : ComponentActivity() {
                         if (peers.none { it.id == id }) peers.add(NearbyPeer(id, name))
                     }
                     override fun onPeerLost(id: String) { peers.removeAll { it.id == id } }
-                    override fun onConnectionRequested(id: String, name: String) {
+                    override fun onConnectionRequested(id: String, name: String, digits: String) {
                         pendingId = id
                         pendingName = name
+                        pendingDigits = digits
                     }
                     override fun onConnected(id: String, name: String) {
                         connectedId = id
                         pendingId = null
+                        pendingDigits = ""
                         status = "CONNECTED · $name"
                     }
                     override fun onDisconnected(id: String) {
@@ -161,9 +164,12 @@ class NearbyTransferActivity : ComponentActivity() {
                             Column(Modifier.padding(14.dp)) {
                                 Text("Connection request", color = gold, fontWeight = FontWeight.Bold)
                                 Text("$pendingName wants to connect.", color = Color.White)
+                                Spacer(Modifier.height(8.dp))
+                                Text("SECURITY CODE  $pendingDigits", color = gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge, letterSpacing = 2.sp)
+                                Text("Compare this code with the other phone. Accept only if both codes match.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { manager.accept(pendingId!!); pendingId = null }, modifier = Modifier.weight(1f)) { Text("Accept") }
-                                    OutlinedButton(onClick = { manager.reject(pendingId!!); pendingId = null }, modifier = Modifier.weight(1f)) { Text("Decline") }
+                                    Button(onClick = { manager.accept(pendingId!!); pendingId = null; pendingDigits = "" }, modifier = Modifier.weight(1f)) { Text("Accept") }
+                                    OutlinedButton(onClick = { manager.reject(pendingId!!); pendingId = null; pendingDigits = "" }, modifier = Modifier.weight(1f)) { Text("Decline") }
                                 }
                             }
                         }
@@ -268,7 +274,7 @@ private class GoldDropNearbyManager(private val context: Context) {
         fun onStatus(message: String)
         fun onPeerFound(id: String, name: String)
         fun onPeerLost(id: String)
-        fun onConnectionRequested(id: String, name: String)
+        fun onConnectionRequested(id: String, name: String, digits: String)
         fun onConnected(id: String, name: String)
         fun onDisconnected(id: String)
         fun onProgress(fileName: String, percent: Int, incoming: Boolean)
@@ -373,7 +379,7 @@ private class GoldDropNearbyManager(private val context: Context) {
 
     private val lifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
-            listener?.onConnectionRequested(endpointId, info.endpointName)
+            listener?.onConnectionRequested(endpointId, info.endpointName, info.authenticationDigits)
         }
 
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
