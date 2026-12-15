@@ -23,6 +23,7 @@ import com.google.android.gms.nearby.connection.*
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.UUID
 
 private const val CHANNEL_ID = "gold_drop_presence"
 private const val NOTIFICATION_ID = 4601
@@ -221,8 +222,13 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         if (isRunning) stopPresence(clearEnabled = false)
         getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().remove("last_error").apply()
         val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
-        val modelLabel = (Build.MODEL ?: "Android").replace(Regex("[^A-Za-z0-9_-]"), "").take(12)
-        endpointName = "${modelLabel}-${androidId.takeLast(8)}"
+        val prefs = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
+        val fallbackTag = prefs.getString("touch_device_tag", null) ?: UUID.randomUUID().toString().takeLast(8).also {
+            prefs.edit().putString("touch_device_tag", it).apply()
+        }
+        val modelLabel = (Build.MODEL ?: "Android").replace(Regex("[^A-Za-z0-9_-]"), "").take(12).ifBlank { "Android" }
+        val stableTag = androidId.takeLast(8).ifBlank { fallbackTag }
+        endpointName = "${modelLabel}-${stableTag}"
         if (touchMode) {
             startTouchPresence()
             return
@@ -281,6 +287,9 @@ class GoldDropPresenceService : Service(), SensorEventListener {
     private fun startTouchPresence() {
         client.stopAdvertising()
         client.stopDiscovery()
+        touchCandidates.clear()
+        lastImpactAt = 0L
+        lastConnectAttemptAt = 0L
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager
         sensorManager = manager
         val sensor = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -425,6 +434,11 @@ class GoldDropPresenceService : Service(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private fun reportStartFailure(operation: String, error: Exception) {
+        client.stopAdvertising()
+        client.stopDiscovery()
+        sensorManager?.unregisterListener(this)
+        sensorManager = null
+        touchCandidates.clear()
         isRunning = false
         isActive = false
         val apiCode = (error as? ApiException)?.statusCode
