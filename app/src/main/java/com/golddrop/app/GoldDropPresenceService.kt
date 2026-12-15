@@ -180,6 +180,7 @@ class GoldDropPresenceService : Service() {
                 }
             }, options).addOnSuccessListener {
                 isRunning = true
+                isActive = true
                 getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).putBoolean("enabled", true).apply()
                 updateNotification(localized("Searching nearby · runs in background", "در حال جستجوی دستگاه‌های نزدیک · فعال در پس‌زمینه"))
             }.addOnFailureListener {
@@ -194,6 +195,7 @@ class GoldDropPresenceService : Service() {
             client.startAdvertising(endpointName, SERVICE_ID, lifecycleCallback, options)
                 .addOnSuccessListener {
                     isRunning = true
+                    isActive = true
                     getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).putBoolean("enabled", true).apply()
                     updateNotification(localized("Available to nearby devices · runs in background", "برای دستگاه‌های نزدیک قابل‌شناسایی است · فعال در پس‌زمینه"))
                 }.addOnFailureListener {
@@ -253,6 +255,7 @@ class GoldDropPresenceService : Service() {
         client.stopDiscovery()
         client.stopAllEndpoints()
         isRunning = false
+        isActive = false
         pendingEndpointId = null
         discoveredEndpointId = null
         discoveredEndpointName = null
@@ -313,6 +316,9 @@ class GoldDropPresenceService : Service() {
     }
 
     companion object {
+        @Volatile var isActive: Boolean = false
+            private set
+
         const val ACTION_ADVERTISE = "com.golddrop.app.action.ADVERTISE"
         const val ACTION_DISCOVER = "com.golddrop.app.action.DISCOVER"
         const val ACTION_STOP = "com.golddrop.app.action.STOP"
