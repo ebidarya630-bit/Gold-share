@@ -113,6 +113,14 @@ class NearbyTransferActivity : ComponentActivity() {
                     message == "Saved successfully." -> "فایل با موفقیت ذخیره شد."
                     message == "Disconnected." -> "اتصال قطع شد."
                     message == "File transfer failed or was canceled." -> "انتقال فایل ناموفق بود یا لغو شد."
+                    message == "Nearby permissions are ready. Choose a GOLD DROP mode." -> "دسترسی‌ها آماده‌اند. روش GOLD DROP را انتخاب کنید."
+                    message == "Some nearby permissions were denied. GOLD DROP could not start." -> "برخی دسترسی‌های لازم رد شدند و GOLD DROP شروع نشد."
+                    message == "No app can open this file type." -> "برنامه‌ای برای باز کردن این نوع فایل پیدا نشد."
+                    message.startsWith("Sending ") -> "در حال ارسال " + message.removePrefix("Sending ")
+                    message.startsWith("Transfer failed:") -> "انتقال ناموفق بود: " + message.substringAfter(":")
+                    message.startsWith("Could not prepare received file:") -> "آماده‌سازی فایل دریافتی ناموفق بود: " + message.substringAfter(":")
+                    message.startsWith("Could not queue file:") -> "افزودن فایل به صف ناموفق بود: " + message.substringAfter(":")
+                    message.startsWith("File send failed:") -> "ارسال فایل ناموفق بود: " + message.substringAfter(":")
                     else -> message
                 }
             }
@@ -179,7 +187,7 @@ class NearbyTransferActivity : ComponentActivity() {
                             peers.clear()
                             selectedPeerId = null
                             runCatching { manager.startAdvertising() }
-                                .onFailure { status = "Could not start discoverable mode: ${it.localizedMessage ?: "unknown error"}" }
+                                .onFailure { status = tr("Could not start discoverable mode: ${it.localizedMessage ?: "unknown error"}", "حالت قابل‌شناسایی فعال نشد: ${it.localizedMessage ?: "خطای نامشخص"}") }
                             isScanning = false
                         }
                         "DISCOVER" -> {
@@ -188,13 +196,13 @@ class NearbyTransferActivity : ComponentActivity() {
                             peers.clear()
                             selectedPeerId = null
                             runCatching { manager.startDiscovery() }
-                                .onFailure { status = "Could not start discovery: ${it.localizedMessage ?: "unknown error"}" }
+                                .onFailure { status = tr("Could not start discovery: ${it.localizedMessage ?: "unknown error"}", "جستجو شروع نشد: ${it.localizedMessage ?: "خطای نامشخص"}") }
                             isScanning = true
                         }
-                        else -> status = "Nearby permissions are ready. Choose a GOLD DROP mode."
+                        else -> status = tr("Nearby permissions are ready. Choose a GOLD DROP mode.", "دسترسی‌ها آماده‌اند. روش GOLD DROP را انتخاب کنید.")
                     }
                 } else {
-                    status = "Some nearby permissions were denied. GOLD DROP could not start."
+                    status = tr("Some nearby permissions were denied. GOLD DROP could not start.", "برخی دسترسی‌های لازم رد شدند و GOLD DROP شروع نشد.")
                 }
             }
             val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -203,7 +211,7 @@ class NearbyTransferActivity : ComponentActivity() {
                         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                     }
                     runCatching { manager.sendFiles(connectedId!!, uris) }
-                        .onFailure { status = "Could not queue files: ${it.localizedMessage ?: "unknown error"}" }
+                        .onFailure { status = tr("Could not queue files: ${it.localizedMessage ?: "unknown error"}", "افزودن فایل‌ها به صف ناموفق بود: ${it.localizedMessage ?: "خطای نامشخص"}") }
                 }
             }
             val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
@@ -213,7 +221,7 @@ class NearbyTransferActivity : ComponentActivity() {
                         contentResolver.openOutputStream(uri)?.use { output -> file.inputStream().use { input -> input.copyTo(output) } }
                             ?: error("Could not open destination")
                         status = tr("Saved successfully.", "فایل با موفقیت ذخیره شد.")
-                    }.onFailure { status = "Save failed: ${it.localizedMessage ?: "unknown error"}" }
+                    }.onFailure { status = tr("Save failed: ${it.localizedMessage ?: "unknown error"}", "ذخیره فایل ناموفق بود: ${it.localizedMessage ?: "خطای نامشخص"}") }
                 }
             }
 
@@ -242,7 +250,7 @@ class NearbyTransferActivity : ComponentActivity() {
                     }
                 } else {
                     pendingNearbyAction = action
-                    status = "Allow nearby permissions. GOLD DROP will start automatically afterward."
+                    status = tr("Allow nearby permissions. GOLD DROP will start automatically afterward.", "دسترسی‌های دستگاه‌های نزدیک را تأیید کنید تا GOLD DROP خودکار شروع شود.")
                     permissionsLauncher.launch(missing.toTypedArray())
                 }
             }
@@ -399,7 +407,7 @@ class NearbyTransferActivity : ComponentActivity() {
                                         val fileUri = FileProvider.getUriForFile(this@NearbyTransferActivity, "${packageName}.files", file)
                                         TextButton(onClick = {
                                             val view = Intent(Intent.ACTION_VIEW).setDataAndType(fileUri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            runCatching { startActivity(view) }.onFailure { status = "No app can open this file type." }
+                                            runCatching { startActivity(view) }.onFailure { status = tr("No app can open this file type.", "برنامه‌ای برای باز کردن این نوع فایل پیدا نشد.") }
                                         }) { Text(tr("Open", "باز کردن")) }
                                         TextButton(onClick = {
                                             val share = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, fileUri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
