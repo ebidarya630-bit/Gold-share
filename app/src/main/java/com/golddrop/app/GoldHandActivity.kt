@@ -245,24 +245,30 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                             finishIncoming(id)
                         } else if (parts.size >= 2 && parts[0] == "GH") {
                             when (parts[1]) {
-                                "READY" -> { remoteReady = true; status = "The other phone is ready. Open your hand to receive the shared item." }
+                                "READY" -> {
+                                    if (role == "RECEIVE" && connectedId == endpointId) {
+                                        remoteReady = true
+                                        status = "Sender presented the file. Open your palm in front of THIS receiver phone's camera to accept."
+                                    }
+                                }
                                 "RELEASE" -> {
-                                    if (role == "SEND" && connectedId == endpointId) {
-                                        status = "Open-hand gesture confirmed. Sending selected files…"
+                                    if (role == "SEND" && connectedId == endpointId && fileReadyAnimation) {
+                                        status = "Receiver opened their palm. Sending selected files…"
                                         selectedUris.toList().forEach { uri ->
                                             try {
                                                 val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("File unavailable")
-                                                val name = queryDisplayName(context, uri)
-                                                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                                                val payload = Payload.fromFile(pfd)
-                                                outgoing[payload.id] = pfd
-                                                val metadata = Payload.fromBytes("GHFILE|${payload.id}|$name|$mime".toByteArray(Charsets.UTF_8))
+                                                val name = queryDisplayName(context, uri).replace("|", "_")
+                                                val mime = (context.contentResolver.getType(uri) ?: "application/octet-stream").replace("|", "_")
+                                                val filePayload = Payload.fromFile(pfd)
+                                                outgoing[filePayload.id] = pfd
+                                                val metadata = Payload.fromBytes("GHFILE|${filePayload.id}|$name|$mime".toByteArray(Charsets.UTF_8))
                                                 client.sendPayload(endpointId, metadata)
-                                                client.sendPayload(endpointId, payload)
+                                                client.sendPayload(endpointId, filePayload)
                                             } catch (error: Exception) {
                                                 status = "Could not send selected file: ${error.localizedMessage}"
                                             }
                                         }
+                                        fileReadyAnimation = false
                                     }
                                 }
                             }
@@ -399,12 +405,12 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                                     localGesture = if (gesture == "Closed_Fist") "FIST · READY" else if (gesture == "Open_Palm") "OPEN PALM · RELEASE" else gesture.replace('_', ' ')
                                     if (gesture == "Closed_Fist" && role == "SEND" && connectedId != null && !fileReadyAnimation) {
                                         fileReadyAnimation = true
-                                        status = "Fist detected. File is presented and waiting for the receiver's open hand."
+                                        status = "Your fist presented the file. Waiting for the receiver to open their palm in front of the receiver phone."
                                         client.sendPayload(connectedId!!, Payload.fromBytes("GH|READY".toByteArray()))
                                     }
                                     if (gesture == "Open_Palm" && role == "RECEIVE" && connectedId != null && remoteReady) {
                                         remoteReady = false
-                                        status = "Open palm detected. Confirming the handoff…"
+                                        status = "Your open palm was detected on the receiver phone. Authorizing the sender…"
                                         client.sendPayload(connectedId!!, Payload.fromBytes("GH|RELEASE".toByteArray()))
                                     }
                                 }
@@ -555,7 +561,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .65f)).padding(12.dp)) {
                         Text("LIVE HAND DETECTION", color = handGold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                         Text(localGesture, color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text(if (role == "SEND") "Make a fist to present the selected file." else if (role == "RECEIVE") "Open your palm after the sender is ready." else "Choose Send or Receive to activate the gesture.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        Text(if (role == "SEND") "Make a fist to present the selected file." else if (role == "RECEIVE") "Open your palm in front of the RECEIVER phone camera after the sender presents the file." else "Choose Send or Receive to activate the gesture.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                 } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("✋", fontSize = 58.sp, color = handGold)
