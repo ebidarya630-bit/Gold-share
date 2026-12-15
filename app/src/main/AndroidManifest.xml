@@ -26,6 +26,8 @@
     <application
         android:allowBackup="false"
         android:label="GOLD SHARE"
+        android:icon="@drawable/ic_gold_share"
+        android:roundIcon="@drawable/ic_gold_share"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <service android:name=".GoldDropPresenceService" android:exported="false" android:foregroundServiceType="connectedDevice" />
