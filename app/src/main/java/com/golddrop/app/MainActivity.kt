@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("gold_drop_settings", MODE_PRIVATE)
         setContent {
             var selectedThemeName by remember { mutableStateOf(prefs.getString("theme", "Gold & Black") ?: "Gold & Black") }
+            var waveStyle by remember { mutableStateOf(prefs.getString("wave_style", "Aurora") ?: "Aurora") }
             var customAccent by remember { mutableIntStateOf(prefs.getInt("custom_accent", 0xFFFFC45B.toInt())) }
             var customBackground by remember { mutableIntStateOf(prefs.getInt("custom_background", 0xFF08090C.toInt())) }
             var showCustom by remember { mutableStateOf(false) }
@@ -160,6 +161,7 @@ class MainActivity : ComponentActivity() {
                         themeName = selectedThemeName, accent = accent, surface = surface, bg = bg,
                         showCustom = showCustom, onToggleCustom = { showCustom = !showCustom },
                         onSelectTheme = { saveTheme(it) },
+                        waveStyle = waveStyle, onSelectWaveStyle = { waveStyle = it; prefs.edit().putString("wave_style", it).apply() },
                         onCustomAccent = { saveTheme("Custom", it) },
                         onCustomBackground = { saveTheme("Custom", bgInt = it) },
                         customAccent = customAccent, customBackground = customBackground,
@@ -175,7 +177,7 @@ class MainActivity : ComponentActivity() {
                         onXiaomi = { openXiaomiAutostart() },
                         onAppSettings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
                         onRefresh = { refreshKey++; statusText = "Device permissions and battery status refreshed." },
-                        onOpenTransfer = { startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java)) }
+                        onOpenTransfer = { startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) }
                     )
                     AnimatedVisibility(visible = showIntro) {
                         BootIntro(accent = accent, background = bg)
@@ -190,6 +192,7 @@ class MainActivity : ComponentActivity() {
 private fun MainScreen(
     themeName: String, accent: Color, surface: Color, bg: Color,
     showCustom: Boolean, onToggleCustom: () -> Unit, onSelectTheme: (String) -> Unit,
+    waveStyle: String, onSelectWaveStyle: (String) -> Unit,
     onCustomAccent: (Int) -> Unit, onCustomBackground: (Int) -> Unit,
     customAccent: Int, customBackground: Int,
     nearbyGranted: Boolean, cameraGranted: Boolean, notificationsGranted: Boolean, batteryUnrestricted: Boolean,
@@ -262,6 +265,36 @@ private fun MainScreen(
             }
         }
 
+
+        SectionTitle("Connection animation", "Choose how the light wave appears when devices connect.", accent)
+        SurfaceCard(surface) {
+            val waveOptions = listOf(
+                "Aurora" to "Soft flowing light",
+                "Pulse" to "A bright expanding pulse",
+                "Stream" to "A fast traveling energy line"
+            )
+            waveOptions.forEach { option ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                        .background(if (waveStyle == option.first) accent.copy(alpha = .12f) else Color.Transparent)
+                        .clickable { onSelectWaveStyle(option.first) }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(accent.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+                        Text(if (option.first == "Aurora") "〰" else if (option.first == "Pulse") "◎" else "➜", color = accent)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(option.first, fontWeight = FontWeight.SemiBold)
+                        Text(option.second, color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (waveStyle == option.first) Text("✓", color = accent, fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            Text("Your choice is saved on this phone and used in the connection screen.", color = muted, style = MaterialTheme.typography.bodySmall)
+        }
+
         SectionTitle("Device activation", "A guided setup, with you in control.", accent)
         SurfaceCard(surface) {
             StatusRow("Nearby devices", "Bluetooth discovery permissions", nearbyGranted, accent)
@@ -278,6 +311,16 @@ private fun MainScreen(
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Refresh device status") }
             Text(statusText, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+        }
+
+
+        SectionTitle("Privacy & special access", "Only enable what a feature genuinely needs.", accent)
+        SurfaceCard(surface) {
+            StatusRow("Accessibility service", "Not required by the current GOLD DROP features", true, accent)
+            Spacer(Modifier.height(10.dp))
+            StatusRow("Display over other apps", "Not required for nearby file transfer", true, accent)
+            Spacer(Modifier.height(10.dp))
+            Text("GOLD DROP does not ask for Accessibility or overlay access. Android permission prompts, camera access, notifications and battery settings remain under your control.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
         SectionTitle("Xiaomi / HyperOS", "Extra steps for better background reliability.", accent)
