@@ -389,6 +389,10 @@ class NearbyTransferActivity : ComponentActivity() {
         if (backgroundWasStarted) {
             startService(Intent(this, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_PAUSE_FOR_FOREGROUND))
             backgroundWasStarted = false
+            runCatching {
+                if (currentMode == GoldDropPresenceService.ACTION_ADVERTISE) manager.startAdvertising()
+                else manager.startDiscovery()
+            }
         }
     }
 
