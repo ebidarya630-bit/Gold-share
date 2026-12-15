@@ -451,7 +451,7 @@ private fun MainScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(if (dropEnabled) (if (fa) "روشن است" else "ON") else (if (fa) "خاموش است" else "OFF"), fontWeight = FontWeight.Bold, color = if (dropEnabled) Color(0xFF52D69A) else muted)
-                    Text(if (fa) "در حالت روشن، گوشی‌های دیگر می‌توانند این دستگاه را پیدا کنند." else "When enabled, nearby GOLD SHARE phones can discover this device.", color = muted, style = MaterialTheme.typography.bodySmall)
+                    Text(if (dropMode == GoldDropPresenceService.ACTION_ADVERTISE) (if (fa) "در این حالت، گوشی‌های دیگر می‌توانند این دستگاه را پیدا کنند." else "In this mode, nearby GOLD SHARE phones can discover this device.") else (if (fa) "در این حالت، این گوشی دستگاه‌های دیگر را جستجو می‌کند." else "In this mode, this phone searches for other devices."), color = muted, style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = dropEnabled, onCheckedChange = onToggleDrop)
             }
