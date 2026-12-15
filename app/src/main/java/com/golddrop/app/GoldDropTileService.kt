@@ -34,7 +34,7 @@ class GoldDropTileService : TileService() {
                     add(android.Manifest.permission.BLUETOOTH_CONNECT)
                 } else {
                     add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                    add(android.Manifest.permission.ACCESS_FINE_LOCATION)
                 }
                 if (Build.VERSION.SDK_INT >= 33) {
                     add(android.Manifest.permission.NEARBY_WIFI_DEVICES)
