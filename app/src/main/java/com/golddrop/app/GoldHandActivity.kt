@@ -281,13 +281,13 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             val filePayload = Payload.fromFile(pfd)
             outgoing[filePayload.id] = pfd
             outgoingNames[filePayload.id] = name
-            val metadata = Payload.fromBytes("GHFILE|\${filePayload.id}|$name|$mime".toByteArray(Charsets.UTF_8))
+            val metadata = Payload.fromBytes("GHFILE|${filePayload.id}|$name|$mime".toByteArray(Charsets.UTF_8))
             client.sendPayload(endpointId, metadata).addOnFailureListener {
                 client.cancelPayload(filePayload.id)
                 outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
                 if (outgoingNames.remove(filePayload.id) != null) {
                     recordHistory("Failed · $name")
-                    transferMessage = "Could not send file details: \${it.localizedMessage}"
+                    transferMessage = "Could not send file details: ${it.localizedMessage}"
                     sendNextHandFile(endpointId)
                 }
             }
@@ -297,14 +297,14 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                 outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
                 if (outgoingNames.remove(filePayload.id) != null) {
                     recordHistory("Failed · $name")
-                    transferMessage = "File send failed: \${it.localizedMessage}"
+                    transferMessage = "File send failed: ${it.localizedMessage}"
                     sendNextHandFile(endpointId)
                 }
             }
         } catch (error: Exception) {
             pfd?.let { runCatching { it.close() } }
-            recordHistory("Failed · \${queryDisplayName(context, uri)}")
-            transferMessage = "Could not prepare file: \${error.localizedMessage ?: "unknown error"}"
+            recordHistory("Failed · ${queryDisplayName(context, uri)}")
+            transferMessage = "Could not prepare file: ${error.localizedMessage ?: "unknown error"}"
             sendNextHandFile(endpointId)
         }
     }
@@ -395,6 +395,10 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             override fun onDisconnected(endpointId: String) {
                 if (connectedId == endpointId) connectedId = null
                 remoteReady = false
+                handSendQueue.clear()
+                outgoing.values.forEach { runCatching { it.close() } }
+                outgoing.clear()
+                outgoingNames.clear()
                 status = "The other device disconnected."
             }
         }
