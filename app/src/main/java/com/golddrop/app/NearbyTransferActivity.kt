@@ -161,7 +161,7 @@ class NearbyTransferActivity : ComponentActivity() {
                         transferProgress = 1f
                     }
                     override fun onTransferFinished(fileName: String, incoming: Boolean, success: Boolean) {
-                        addHistory("${if (incoming) "Received" else "Sent"} · $fileName · ${if (success) "Complete" else "Failed"}")
+                        addHistory("${if (incoming) tr("Received", "دریافت شد") else tr("Sent", "ارسال شد")} · $fileName · ${if (success) tr("Complete", "کامل") else tr("Failed", "ناموفق")}")
                     }
                 }
                 onDispose { manager.stop() }
@@ -276,10 +276,10 @@ class NearbyTransferActivity : ComponentActivity() {
                         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF211D15)), shape = RoundedCornerShape(16.dp)) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("SELECTED DEVICE", color = gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    Text(tr("SELECTED DEVICE", "دستگاه انتخاب‌شده"), color = gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                     Text(selectedPeer.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 }
-                                Button(onClick = { manager.requestConnection(selectedPeer.id) }) { Text("Connect") }
+                                Button(onClick = { manager.requestConnection(selectedPeer.id) }) { Text(tr("Connect", "اتصال")) }
                             }
                         }
                     }
@@ -326,7 +326,7 @@ class NearbyTransferActivity : ComponentActivity() {
                             }
                         }
                         if (peers.isEmpty()) item {
-                            Text("No devices yet. On the second phone, install GOLD SHARE and choose the opposite role.", color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp))
+                            Text(tr("No devices yet. On the second phone, install GOLD SHARE and choose the opposite role.", "هنوز دستگاهی پیدا نشده است. روی گوشی دوم GOLD SHARE را نصب کنید و حالت مخالف را انتخاب کنید."), color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp))
                         }
                     }
                     if (connectedId != null) {
@@ -375,7 +375,7 @@ class NearbyTransferActivity : ComponentActivity() {
                         Spacer(Modifier.height(12.dp))
                         Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
                             Column(Modifier.padding(14.dp)) {
-                                Text("RECENT TRANSFERS", color = gold, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
+                                Text(tr("RECENT TRANSFERS", "انتقال‌های اخیر"), color = gold, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(8.dp))
                                 transferHistory.take(8).forEach { entry ->
                                     Text(entry, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp))
@@ -387,25 +387,25 @@ class NearbyTransferActivity : ComponentActivity() {
                         Spacer(Modifier.height(10.dp))
                         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF14251D)), shape = RoundedCornerShape(18.dp)) {
                             Column(Modifier.padding(14.dp)) {
-                                Text("RECEIVED FILES", color = Color(0xFF62D6A0), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
+                                Text(tr("RECEIVED FILES", "فایل‌های دریافت‌شده"), color = Color(0xFF62D6A0), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(8.dp))
                                 receivedFiles.take(10).forEach { file ->
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                                         Column(Modifier.weight(1f)) {
                                             Text(file.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                            Text("${file.length() / 1024} KB · Ready to save", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                            Text(tr("${file.length() / 1024} KB · Ready to save", "${file.length() / 1024} کیلوبایت · آماده ذخیره"), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                         }
                                         val mime = java.net.URLConnection.guessContentTypeFromName(file.name) ?: "application/octet-stream"
                                         val fileUri = FileProvider.getUriForFile(this@NearbyTransferActivity, "${packageName}.files", file)
                                         TextButton(onClick = {
                                             val view = Intent(Intent.ACTION_VIEW).setDataAndType(fileUri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             runCatching { startActivity(view) }.onFailure { status = "No app can open this file type." }
-                                        }) { Text("Open") }
+                                        }) { Text(tr("Open", "باز کردن")) }
                                         TextButton(onClick = {
                                             val share = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, fileUri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             startActivity(Intent.createChooser(share, "Share with…"))
-                                        }) { Text("Share") }
-                                        TextButton(onClick = { receivedFile = file; savePicker.launch(file.name) }) { Text("Save") }
+                                        }) { Text(tr("Share", "اشتراک‌گذاری")) }
+                                        TextButton(onClick = { receivedFile = file; savePicker.launch(file.name) }) { Text(tr("Save", "ذخیره")) }
                                     }
                                 }
                             }
