@@ -14,6 +14,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.toBitmap
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +41,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
-import com.google.mediapipe.framework.image.MediaImageBuilder
+import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -51,6 +53,8 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val GOLD_HAND_SERVICE_ID = "com.golddrop.app.goldhand.v1"
 private const val HAND_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task"
@@ -95,7 +99,6 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
     val client = remember { Nearby.getConnectionsClient(context) }
-    val executor = remember { Executors.newSingleThreadExecutor() }
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
     val selectedUris = remember { mutableStateListOf<Uri>().apply { addAll(initialUris) } }
     val peers = remember { mutableStateListOf<HandPeer>() }
@@ -316,25 +319,34 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
     LaunchedEffect(Unit) {
         modelLoading = true
         try {
-            val model = File(context.filesDir, "gold_hand_gesture_recognizer.task")
-            if (!model.exists() || model.length() < 1_000_000L) {
-                val connection = (URL(HAND_MODEL_URL).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15000
-                    readTimeout = 30000
-                    requestMethod = "GET"
+            val loaded = withContext(Dispatchers.IO) {
+                val model = File(context.filesDir, "gold_hand_gesture_recognizer.task")
+                if (!model.exists() || model.length() < 5_000_000L) {
+                    val temporary = File(context.cacheDir, "gold_hand_gesture_recognizer.download")
+                    temporary.delete()
+                    val connection = (URL(HAND_MODEL_URL).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 60000
+                        requestMethod = "GET"
+                    }
+                    try {
+                        connection.inputStream.use { input -> temporary.outputStream().use { output -> input.copyTo(output) } }
+                        require(temporary.length() > 5_000_000L) { "Gesture model download was incomplete." }
+                        if (model.exists()) model.delete()
+                        require(temporary.renameTo(model)) { "Could not install gesture model." }
+                    } finally { connection.disconnect(); temporary.delete() }
                 }
-                connection.inputStream.use { input -> model.outputStream().use { output -> input.copyTo(output) } }
-                connection.disconnect()
+                val bytes = model.readBytes()
+                val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); rewind() }
+                val base = BaseOptions.builder().setModelAssetBuffer(buffer).build()
+                val options = GestureRecognizer.GestureRecognizerOptions.builder()
+                    .setBaseOptions(base)
+                    .setRunningMode(RunningMode.VIDEO)
+                    .setNumHands(1)
+                    .build()
+                GestureRecognizer.createFromOptions(context, options)
             }
-            val bytes = model.readBytes()
-            val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); rewind() }
-            val base = BaseOptions.builder().setModelAssetBuffer(buffer).build()
-            val options = GestureRecognizer.GestureRecognizerOptions.builder()
-                .setBaseOptions(base)
-                .setRunningMode(RunningMode.VIDEO)
-                .setNumHands(1)
-                .build()
-            recognizer = GestureRecognizer.createFromOptions(context, options)
+            recognizer = loaded
             modelReady = true
             modelError = ""
         } catch (error: Exception) {
@@ -351,8 +363,8 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
     val cameraPreview = remember {
         PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
     }
-    DisposableEffect(cameraGranted, modelReady, recognizer) {
-        if (cameraGranted && modelReady && recognizer != null) {
+    DisposableEffect(cameraGranted, modelReady, recognizer, role) {
+        if (cameraGranted && modelReady && recognizer != null && role != "NONE") {
             val providerFuture = ProcessCameraProvider.getInstance(context)
             val listener = Runnable {
                 try {
@@ -367,10 +379,11 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                         try {
                             val mediaImage = imageProxy.image ?: return@setAnalyzer
-                            val mpImage = MediaImageBuilder(mediaImage).build()
+                            val bitmap = imageProxy.toBitmap()
+                            val mpImage = BitmapImageBuilder(bitmap).build()
                             val timestamp = imageProxy.imageInfo.timestamp / 1_000_000L
                             val processing = ImageProcessingOptions.builder().setRotationDegrees(imageProxy.imageInfo.rotationDegrees).build()
-                            val result = recognizer!!.recognizeForVideo(mpImage, timestamp, processing)
+                            val result = recognizer!!.recognizeForVideo(mpImage, processing, timestamp)
                             mpImage.close()
                             val category = result.gestures().firstOrNull()?.firstOrNull()
                             val gesture = if (category != null && category.score() >= 0.65f) category.categoryName() else ""
@@ -418,7 +431,6 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             client.stopAllEndpoints()
             outgoing.values.forEach { runCatching { it.close() } }
             recognizer?.close()
-            executor.shutdown()
         }
     }
 
@@ -513,7 +525,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(22.dp)).background(handPanel), contentAlignment = Alignment.Center) {
-                if (cameraGranted && modelReady) {
+                if (cameraGranted && modelReady && role != "NONE") {
                     AndroidView(factory = { cameraPreview }, modifier = Modifier.fillMaxSize())
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .65f)).padding(12.dp)) {
                         Text("LIVE HAND DETECTION", color = handGold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
@@ -522,7 +534,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     }
                 } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("✋", fontSize = 58.sp, color = handGold)
-                    Text(if (modelLoading) "Preparing gesture recognition…" else "Camera preview appears here", color = Color.LightGray)
+                    Text(if (modelLoading) "Preparing gesture recognition…" else "Choose Send or Receive to activate the camera", color = Color.LightGray)
                 }
             }
             if (transferMessage.isNotBlank()) Text(transferMessage, color = handGold, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
