@@ -58,7 +58,7 @@ class NearbyTransferActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         manager = GoldDropNearbyManager(this)
         setContent {
-            var status by remember { mutableStateOf("Choose a role to find another GOLD DROP phone.") }
+            var status by remember { mutableStateOf("Start a GOLD DROP session to share with a nearby phone.") }
             val peers = remember { mutableStateListOf<NearbyPeer>() }
             var pendingId by remember { mutableStateOf<String?>(null) }
             var pendingName by remember { mutableStateOf("") }
@@ -131,7 +131,7 @@ class NearbyTransferActivity : ComponentActivity() {
 
             MaterialTheme(colorScheme = darkColorScheme(primary = gold, background = night, surface = panel, onSurface = Color.White, onBackground = Color.White)) {
                 Column(Modifier.fillMaxSize().background(night).padding(20.dp)) {
-                    Text("GOLD DROP", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
+                    Text("GOLD SHARE", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
                     Text("NEARBY CONNECTION", style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(14.dp))
                     ConnectionWave(connected = connectedId != null, accent = gold)
@@ -175,14 +175,14 @@ class NearbyTransferActivity : ComponentActivity() {
                             }
                         }
                         if (peers.isEmpty()) item {
-                            Text("No devices yet. On the second phone, install GOLD DROP and choose the opposite role.", color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp))
+                            Text("No devices yet. On the second phone, install GOLD SHARE and choose the opposite role.", color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp))
                         }
                     }
                     if (connectedId != null) {
                         Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
                             Column(Modifier.padding(14.dp)) {
                                 Text("CONNECTED", color = Color(0xFF62D6A0), fontWeight = FontWeight.Black)
-                                Button(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose a file and SEND") }
+                                Button(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose a file to send") }
                                 if (transferLabel.isNotBlank()) {
                                     Text(transferLabel, color = Color.White, style = MaterialTheme.typography.bodySmall)
                                     LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth(), color = gold)
@@ -324,7 +324,7 @@ private class GoldDropNearbyManager(private val context: Context) {
         client.stopDiscovery()
         val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
         client.startAdvertising(endpointName, GOLD_DROP_SERVICE_ID, lifecycleCallback, options)
-            .addOnSuccessListener { listener?.onStatus("This phone is visible to nearby GOLD DROP devices.") }
+            .addOnSuccessListener { listener?.onStatus("This phone is visible to nearby GOLD SHARE devices.") }
             .addOnFailureListener { listener?.onStatus("Could not become discoverable: ${it.localizedMessage}") }
     }
 
@@ -339,7 +339,7 @@ private class GoldDropNearbyManager(private val context: Context) {
                 listener?.onPeerLost(endpointId)
             }
         }, options).addOnSuccessListener {
-            listener?.onStatus("Searching for nearby GOLD DROP phones…")
+            listener?.onStatus("Searching for nearby GOLD SHARE phones…")
         }.addOnFailureListener {
             listener?.onStatus("Discovery could not start: ${it.localizedMessage}")
         }
