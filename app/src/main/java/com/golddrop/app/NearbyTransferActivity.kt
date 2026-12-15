@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.sin
 import kotlin.math.cos
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -67,6 +69,7 @@ class NearbyTransferActivity : ComponentActivity() {
             var pendingName by remember { mutableStateOf("") }
             var pendingDigits by remember { mutableStateOf("") }
             var connectedId by remember { mutableStateOf<String?>(null) }
+            var selectedPeerId by remember { mutableStateOf<String?>(null) }
             var transferProgress by remember { mutableFloatStateOf(0f) }
             var transferLabel by remember { mutableStateOf("") }
             var receivedFile by remember { mutableStateOf<File?>(null) }
@@ -84,9 +87,13 @@ class NearbyTransferActivity : ComponentActivity() {
                 manager.listener = object : GoldDropNearbyManager.Listener {
                     override fun onStatus(message: String) { status = message }
                     override fun onPeerFound(id: String, name: String) {
-                        if (peers.none { it.id == id }) peers.add(NearbyPeer(id, name))
+                        val index = peers.indexOfFirst { it.id == id }
+                        if (index >= 0) peers[index] = NearbyPeer(id, name) else peers.add(NearbyPeer(id, name))
                     }
-                    override fun onPeerLost(id: String) { peers.removeAll { it.id == id } }
+                    override fun onPeerLost(id: String) {
+                        peers.removeAll { it.id == id }
+                        if (selectedPeerId == id) selectedPeerId = null
+                    }
                     override fun onConnectionRequested(id: String, name: String, digits: String) {
                         pendingId = id
                         pendingName = name
@@ -94,6 +101,7 @@ class NearbyTransferActivity : ComponentActivity() {
                     }
                     override fun onConnected(id: String, name: String) {
                         connectedId = id
+                        selectedPeerId = id
                         pendingId = null
                         pendingDigits = ""
                         status = "CONNECTED · $name"
@@ -154,7 +162,26 @@ class NearbyTransferActivity : ComponentActivity() {
                     Spacer(Modifier.height(14.dp))
                     ConnectionWave(connected = connectedId != null, accent = gold)
                     Spacer(Modifier.height(8.dp))
-                    GoldRadar(peerCount = peers.size, connected = connectedId != null, accent = gold)
+                    GoldRadar(
+                        peers = peers.toList(),
+                        scanning = isScanning,
+                        connected = connectedId != null,
+                        selectedPeerId = selectedPeerId,
+                        accent = gold,
+                        onSelect = { selectedPeerId = it }
+                    )
+                    val selectedPeer = peers.firstOrNull { it.id == selectedPeerId }
+                    if (selectedPeer != null && connectedId == null) {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF211D15)), shape = RoundedCornerShape(16.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("SELECTED DEVICE", color = gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    Text(selectedPeer.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                                Button(onClick = { manager.requestConnection(selectedPeer.id) }) { Text("Connect") }
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp)) {
@@ -164,7 +191,7 @@ class NearbyTransferActivity : ComponentActivity() {
                                 Button(onClick = { prepareAnd { manager.startAdvertising(); isScanning = false } }, modifier = Modifier.weight(1f)) { Text("Be discoverable") }
                                 OutlinedButton(onClick = { prepareAnd { manager.startDiscovery(); isScanning = true } }, modifier = Modifier.weight(1f)) { Text("Find devices") }
                             }
-                            OutlinedButton(onClick = { manager.stop(); peers.clear(); isScanning = false; status = "Discovery stopped." }, modifier = Modifier.fillMaxWidth()) { Text("Stop / reset") }
+                            OutlinedButton(onClick = { manager.stop(); peers.clear(); selectedPeerId = null; isScanning = false; status = "Discovery stopped." }, modifier = Modifier.fillMaxWidth()) { Text("Stop / reset") }
                         }
                     }
                     if (pendingId != null) {
@@ -188,7 +215,7 @@ class NearbyTransferActivity : ComponentActivity() {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(peers, key = { it.id }) { peer ->
                             Row(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(15.dp)).clickable {
-                                manager.requestConnection(peer.id)
+                                selectedPeerId = peer.id
                             }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(peer.name, color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -602,53 +629,104 @@ private fun ConnectionWave(connected: Boolean, accent: Color) {
 
 
 @Composable
-private fun GoldRadar(peerCount: Int, connected: Boolean, accent: Color) {
+private fun GoldRadar(
+    peers: List<NearbyPeer>,
+    scanning: Boolean,
+    connected: Boolean,
+    selectedPeerId: String?,
+    accent: Color,
+    onSelect: (String) -> Unit
+) {
     val transition = rememberInfiniteTransition(label = "goldRadar")
     val sweep by transition.animateFloat(
         initialValue = 0f,
         targetValue = (Math.PI * 2.0).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "radarSweep"
     )
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("GOLD RADAR", color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp)
-            Spacer(Modifier.width(8.dp))
-            Text("$peerCount NEARBY", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("GOLD RADAR", color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp)
+                Text(
+                    when {
+                        connected -> "SECURE LINK ACTIVE"
+                        scanning -> "LIVE SCAN · \${peers.size} DEVICE(S) FOUND"
+                        else -> "READY · START DISCOVERY TO SCAN"
+                    },
+                    color = if (connected) Color(0xFF62D6A0) else Color.LightGray,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            Surface(color = accent.copy(alpha = if (scanning) .16f else .08f), shape = CircleShape) {
+                Text(if (scanning) "● SCANNING" else "○ STANDBY", color = accent, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            }
         }
-        Canvas(Modifier.fillMaxWidth().height(132.dp)) {
+        Canvas(
+            Modifier.fillMaxWidth().height(184.dp)
+                .pointerInput(peers, selectedPeerId) {
+                    detectTapGestures { tap ->
+                        val hitRadius = 30.dp.toPx()
+                        val nearest = peers.mapIndexed { index, peer ->
+                            val point = radarPeerCenter(index, peers.size, size.width, size.height)
+                            val dx = tap.x - point.x
+                            val dy = tap.y - point.y
+                            peer to (dx * dx + dy * dy)
+                        }.filter { it.second <= hitRadius * hitRadius }.minByOrNull { it.second }
+                        nearest?.first?.let { onSelect(it.id) }
+                    }
+                }
+        ) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.height * .43f
-            for (ring in 1..3) {
+            val radius = minOf(size.width * .42f, size.height * .44f)
+            for (ring in 1..4) {
                 drawCircle(
                     color = accent.copy(alpha = if (connected) .25f else .13f),
-                    radius = radius * ring / 3f,
+                    radius = radius * ring / 4f,
                     center = center,
-                    style = Stroke(width = 1.dp.toPx())
+                    style = Stroke(width = if (ring == 4) 1.4.dp.toPx() else 1.dp.toPx())
                 )
             }
             drawLine(
-                color = accent.copy(alpha = .65f),
+                color = accent.copy(alpha = if (scanning) .82f else .25f),
                 start = center,
                 end = Offset(center.x + cos(sweep) * radius, center.y + sin(sweep) * radius),
                 strokeWidth = 2.dp.toPx()
             )
-            drawCircle(color = accent.copy(alpha = .10f), radius = radius * .32f, center = center)
+            drawCircle(color = accent.copy(alpha = .07f), radius = radius * .32f, center = center)
+            drawCircle(color = accent.copy(alpha = .18f), radius = 10.dp.toPx(), center = center)
             drawCircle(color = accent, radius = 4.dp.toPx(), center = center)
-            val positions = listOf(
-                Offset(.22f, .34f), Offset(.76f, .27f), Offset(.68f, .76f),
-                Offset(.31f, .72f), Offset(.50f, .16f), Offset(.86f, .55f)
-            )
-            positions.take(peerCount.coerceAtMost(positions.size)).forEachIndexed { index, point ->
-                val pointRadius = 3.5.dp.toPx()
-                val x = size.width * point.x
-                val y = size.height * point.y
-                drawCircle(color = accent.copy(alpha = .18f), radius = pointRadius * 2.8f, center = Offset(x, y))
-                drawCircle(color = accent, radius = pointRadius, center = Offset(x, y))
+            peers.forEachIndexed { index, peer ->
+                val point = radarPeerCenter(index, peers.size, size.width, size.height)
+                val selected = peer.id == selectedPeerId
+                val pointRadius = if (selected) 6.dp.toPx() else 4.dp.toPx()
+                if (selected) {
+                    drawCircle(color = accent.copy(alpha = .20f), radius = 18.dp.toPx(), center = point)
+                    drawCircle(color = accent.copy(alpha = .75f), radius = 11.dp.toPx(), center = point, style = Stroke(width = 1.5.dp.toPx()))
+                } else {
+                    drawCircle(color = accent.copy(alpha = .18f), radius = 11.dp.toPx(), center = point)
+                }
+                drawCircle(color = accent, radius = pointRadius, center = point)
             }
         }
+        Text(
+            if (peers.isEmpty()) "No nearby GOLD SHARE device detected yet." else "Tap a glowing device on the radar or select it from the list below.",
+            color = Color.LightGray,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text("Radar positions are visual indicators, not measured distance or direction.", color = Color(0xFF858891), style = MaterialTheme.typography.labelSmall)
     }
+}
+
+private fun radarPeerCenter(index: Int, count: Int, width: Float, height: Float): Offset {
+    if (count <= 0) return Offset(width / 2f, height / 2f)
+    val angle = (-Math.PI / 2.0) + (2.0 * Math.PI * index / count)
+    val radius = minOf(width * .42f, height * .44f) * (0.66f + (index % 3) * .10f)
+    return Offset(
+        width / 2f + cos(angle).toFloat() * radius,
+        height / 2f + sin(angle).toFloat() * radius
+    )
 }
