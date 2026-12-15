@@ -292,7 +292,7 @@ class MainActivity : ComponentActivity() {
                         onXiaomi = { openXiaomiAutostart() },
                         onAppSettings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
                         onRefresh = { refreshKey++; statusText = "Device permissions and battery status refreshed." },
-                        onOpenTransfer = { startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_PAUSE_FOR_FOREGROUND)); startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) },
+                        onOpenTransfer = { if (GoldDropPresenceService.isActive) startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_PAUSE_FOR_FOREGROUND)); startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) },
                         onOpenGoldHand = { startActivity(Intent(this@MainActivity, GoldHandActivity::class.java)) }
                     )
                     AnimatedVisibility(visible = showIntro) {
