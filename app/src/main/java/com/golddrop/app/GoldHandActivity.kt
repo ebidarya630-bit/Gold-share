@@ -111,6 +111,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
     var authDigits by remember { mutableStateOf("") }
     var modelReady by remember { mutableStateOf(false) }
     var modelLoading by remember { mutableStateOf(true) }
+    var modelLoadAttempt by remember { mutableIntStateOf(0) }
     var modelError by remember { mutableStateOf("") }
     var cameraGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var cameraSessionActive by remember { mutableStateOf(false) }
@@ -318,7 +319,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(modelLoadAttempt) {
         modelLoading = true
         try {
             val loaded = withContext(Dispatchers.IO) {
@@ -375,13 +376,13 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     val preview = Preview.Builder().build().also { it.surfaceProvider = cameraPreview.surfaceProvider }
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setTargetResolution(android.util.Size(640, 480))
                         .build()
                     var lastGesture = ""
                     var streak = 0
                     var lastEvent = 0L
                     analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                         try {
-                            if (imageProxy.image == null) return@setAnalyzer
                             val bitmap = imageProxyToBitmap(imageProxy)
                             val mpImage = BitmapImageBuilder(bitmap).build()
                             val timestamp = imageProxy.imageInfo.timestamp / 1_000_000L
@@ -458,7 +459,10 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     if (modelLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = handGold)
                     if (modelReady) Text("Hand recognition ready · model stored on this device", color = Color(0xFF62D6A0), style = MaterialTheme.typography.labelSmall)
-                    if (modelError.isNotBlank()) Text("Gesture model unavailable: $modelError. Connect to the internet once and retry.", color = Color(0xFFFF9B87), style = MaterialTheme.typography.bodySmall)
+                    if (modelError.isNotBlank()) {
+                        Text("Gesture model unavailable: $modelError. Connect to the internet once and retry.", color = Color(0xFFFF9B87), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { modelLoadAttempt++ }) { Text("Retry gesture setup", color = handGold) }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { requestPermissions() }, modifier = Modifier.weight(1f)) { Text("Grant access") }
@@ -469,11 +473,13 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
+                    if (selectedUris.isEmpty()) {
+                        status = "Choose a file first, then prepare to send."
+                    } else {
                     role = "SEND"
                     cameraSessionActive = true
                     remoteReady = false
                     fileReadyAnimation = false
-                    if (selectedUris.isEmpty()) status = "Choose a file first, then prepare to send."
                     else if (!cameraGranted || !nearbyGranted) { requestPermissions(); status = "Grant camera and nearby permissions first." }
                     else {
                         client.stopDiscovery()
@@ -482,6 +488,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                         AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
                         .addOnSuccessListener { status = "Ready to send. Keep this phone visible and close to the receiver." }
                         .addOnFailureListener { status = "Could not advertise: ${it.localizedMessage}" }
+                    }
                     }
                 }, modifier = Modifier.weight(1f)) { Text("Prepare to send") }
                 OutlinedButton(onClick = {
@@ -591,7 +598,6 @@ private fun queryDisplayName(context: android.content.Context, uri: Uri): String
     return name
 }
 
-@androidx.camera.core.ExperimentalGetImage
 private fun imageProxyToBitmap(image: androidx.camera.core.ImageProxy): Bitmap {
     val width = image.width
     val height = image.height
