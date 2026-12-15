@@ -74,7 +74,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val background = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
         if (background.getBoolean("enabled", false) && !GoldDropPresenceService.isActive) {
-            val mode = background.getString("mode", GoldDropPresenceService.ACTION_ADVERTISE) ?: GoldDropPresenceService.ACTION_ADVERTISE
+            val mode = if (background.getBoolean("touch_mode", false)) GoldDropPresenceService.ACTION_TOUCH_MODE
+                else background.getString("mode", GoldDropPresenceService.ACTION_ADVERTISE) ?: GoldDropPresenceService.ACTION_ADVERTISE
             runCatching {
                 ContextCompat.startForegroundService(
                     this,
@@ -86,6 +87,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val enableTouchFromTile = intent?.getBooleanExtra("enable_gold_drop_touch", false) == true
+        intent?.removeExtra("enable_gold_drop_touch")
         val prefs = getSharedPreferences("gold_drop_settings", MODE_PRIVATE)
         setContent {
             var selectedThemeName by remember { mutableStateOf(prefs.getString("theme", "Gold & Black") ?: "Gold & Black") }
@@ -213,6 +216,9 @@ class MainActivity : ComponentActivity() {
                 runCatching { ContextCompat.startForegroundService(this@MainActivity, serviceIntent) }
                     .onSuccess { statusText = if (language == "fa") "فعال‌سازی حالت پس‌زمینه درخواست شد. برای توقف از اعلان دائمی استفاده کنید." else "Background presence requested. Use the ongoing notification to stop it." }
                     .onFailure { statusText = if (language == "fa") "شروع حالت پس‌زمینه ناموفق بود: " + (it.localizedMessage ?: "محدودیت سیستم") else "Could not start background presence: " + (it.localizedMessage ?: "system restriction") }
+            }
+            LaunchedEffect(enableTouchFromTile) {
+                if (enableTouchFromTile) startBackgroundPresence(GoldDropPresenceService.ACTION_TOUCH_MODE)
             }
 
             fun stopBackgroundPresence() {
