@@ -185,6 +185,8 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
         cameraSessionActive = false
         remoteReady = false
         fileReadyAnimation = false
+        outgoing.values.forEach { runCatching { it.close() } }
+        outgoing.clear()
         status = "GOLD HAND session ended."
     }
 
@@ -255,16 +257,32 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                                     if (role == "SEND" && connectedId == endpointId && fileReadyAnimation) {
                                         status = "Receiver opened their palm. Sending selected files…"
                                         selectedUris.toList().forEach { uri ->
+                                            var pfd: android.os.ParcelFileDescriptor? = null
                                             try {
-                                                val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("File unavailable")
-                                                val name = queryDisplayName(context, uri).replace("|", "_")
-                                                val mime = (context.contentResolver.getType(uri) ?: "application/octet-stream").replace("|", "_")
+                                                val details = context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                                                    if (cursor.moveToFirst()) {
+                                                        val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                                                        if (index >= 0 && !cursor.isNull(index)) cursor.getLong(index) else -1L
+                                                    } else -1L
+                                                } ?: -1L
+                                                require(details < 0L || details <= HAND_MAX_FILE_BYTES) { "Files must be 250 MB or smaller." }
+                                                pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("File unavailable")
+                                                val name = queryDisplayName(context, uri).replace("|", "_").replace("\n", "_").replace("\r", "_").take(120)
+                                                val mime = (context.contentResolver.getType(uri) ?: "application/octet-stream").replace("|", "_").replace("\n", "_").replace("\r", "_")
                                                 val filePayload = Payload.fromFile(pfd)
                                                 outgoing[filePayload.id] = pfd
                                                 val metadata = Payload.fromBytes("GHFILE|${filePayload.id}|$name|$mime".toByteArray(Charsets.UTF_8))
-                                                client.sendPayload(endpointId, metadata)
-                                                client.sendPayload(endpointId, filePayload)
+                                                client.sendPayload(endpointId, metadata).addOnFailureListener {
+                                                    client.cancelPayload(filePayload.id)
+                                                    outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
+                                                    transferMessage = "Could not send file details: ${it.localizedMessage}"
+                                                }
+                                                client.sendPayload(endpointId, filePayload).addOnFailureListener {
+                                                    outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
+                                                    transferMessage = "File send failed: ${it.localizedMessage}"
+                                                }
                                             } catch (error: Exception) {
+                                                pfd?.let { runCatching { it.close() } }
                                                 status = "Could not send selected file: ${error.localizedMessage}"
                                             }
                                         }
