@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.google.android.gms.nearby.Nearby
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.connection.*
 import java.io.File
 import java.io.FileOutputStream
@@ -107,9 +108,16 @@ class GoldDropPresenceService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 stopPresence(clearEnabled = true)
+                getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().remove("last_error").apply()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_RETRY -> {
+                mode = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
+                    .getString("mode", ACTION_ADVERTISE) ?: ACTION_ADVERTISE
+                startPresence()
+                return START_STICKY
             }
             ACTION_PAUSE_FOR_FOREGROUND -> {
                 stopPresence(clearEnabled = false)
@@ -156,7 +164,8 @@ class GoldDropPresenceService : Service() {
     private var isRunning = false
 
     private fun startPresence() {
-        if (isRunning) stopPresence()
+        if (isRunning) stopPresence(clearEnabled = false)
+        getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().remove("last_error").apply()
         endpointName = Build.MODEL ?: "Android device"
         if (mode == ACTION_DISCOVER) {
             client.stopAdvertising()
@@ -182,11 +191,8 @@ class GoldDropPresenceService : Service() {
                 isActive = true
                 getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).putBoolean("enabled", true).apply()
                 updateNotification(localized("Searching nearby · runs in background", "در حال جستجوی دستگاه‌های نزدیک · فعال در پس‌زمینه"))
-            }.addOnFailureListener {
-                getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
-                updateNotification(localized("Could not start search. Open GOLD DROP to retry.", "جستجو شروع نشد. برنامه را باز کنید و دوباره تلاش کنید."))
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+            }.addOnFailureListener { error ->
+                reportStartFailure("Nearby search", error)
             }
         } else {
             client.stopDiscovery()
@@ -204,6 +210,26 @@ class GoldDropPresenceService : Service() {
                     stopSelf()
                 }
         }
+    }
+
+    private fun reportStartFailure(operation: String, error: Exception) {
+        isRunning = false
+        isActive = false
+        val apiCode = (error as? ApiException)?.statusCode
+        val detail = buildString {
+            append(operation)
+            append(" failed: ")
+            if (apiCode != null) append("Google Play services status ").append(apiCode).append(" · ")
+            append(error.localizedMessage ?: error.javaClass.simpleName)
+        }.take(500)
+        getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit()
+            .putBoolean("enabled", false)
+            .putString("last_error", detail)
+            .apply()
+        updateNotification(
+            localized("GOLD DROP could not start: $detail", "شروع GOLD DROP ناموفق بود: $detail"),
+            listOf(localized("Retry", "تلاش دوباره") to ACTION_RETRY)
+        )
     }
 
     private fun localized(en: String, fa: String): String =
@@ -321,6 +347,7 @@ class GoldDropPresenceService : Service() {
         const val ACTION_ADVERTISE = "com.golddrop.app.action.ADVERTISE"
         const val ACTION_DISCOVER = "com.golddrop.app.action.DISCOVER"
         const val ACTION_STOP = "com.golddrop.app.action.STOP"
+        const val ACTION_RETRY = "com.golddrop.app.action.RETRY"
         const val ACTION_PAUSE_FOR_FOREGROUND = "com.golddrop.app.action.PAUSE_FOR_FOREGROUND"
         const val ACTION_ACCEPT = "com.golddrop.app.action.ACCEPT"
         const val ACTION_DECLINE = "com.golddrop.app.action.DECLINE"
