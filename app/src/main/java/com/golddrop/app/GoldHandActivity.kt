@@ -342,7 +342,10 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                             }
                         }
                     }
-                    Payload.Type.FILE -> incomingPayloads[payload.id] = payload
+                    Payload.Type.FILE -> {
+                        incomingPayloads[payload.id] = payload
+                        finishIncoming(payload.id)
+                    }
                     else -> Unit
                 }
             }
