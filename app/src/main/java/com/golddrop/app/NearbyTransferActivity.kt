@@ -490,6 +490,7 @@ private class GoldDropNearbyManager(private val context: Context) {
     private val connected = ConcurrentHashMap.newKeySet<String>()
     private val endpointNames = ConcurrentHashMap<String, String>()
     private val outgoingNames = ConcurrentHashMap<Long, String>()
+    private val outgoingEndpoints = ConcurrentHashMap<Long, String>()
     private val outgoingDescriptors = ConcurrentHashMap<Long, ParcelFileDescriptor>()
     private val activePayloadIds = ConcurrentHashMap.newKeySet<Long>()
     private val outgoingQueue = java.util.ArrayDeque<QueuedDropFile>()
@@ -632,7 +633,7 @@ private class GoldDropNearbyManager(private val context: Context) {
                 retained.forEach { outgoingQueue.addLast(it) }
                 if (outgoingQueue.isEmpty()) queueRunning = false
             }
-            outgoingNames.keys.toList().forEach { finishOutgoing(it, false) }
+            outgoingEndpoints.filterValues { it == endpointId }.keys.toList().forEach { finishOutgoing(it, false) }
             listener?.onDisconnected(endpointId)
         }
     }
@@ -700,6 +701,7 @@ private class GoldDropNearbyManager(private val context: Context) {
 
     private fun finishOutgoing(payloadId: Long, success: Boolean) {
         val name = outgoingNames.remove(payloadId) ?: return
+        outgoingEndpoints.remove(payloadId)
         activePayloadIds.remove(payloadId)
         outgoingDescriptors.remove(payloadId)?.let { runCatching { it.close() } }
         listener?.onTransferFinished(name, false, success)
@@ -728,6 +730,7 @@ private class GoldDropNearbyManager(private val context: Context) {
         try {
             val payload = Payload.fromFile(descriptor)
             outgoingNames[payload.id] = name
+            outgoingEndpoints[payload.id] = endpointId
             outgoingDescriptors[payload.id] = descriptor
             activePayloadIds.add(payload.id)
             val metadata = Payload.fromBytes("FILE|${payload.id}|$name".toByteArray(Charsets.UTF_8))
@@ -773,6 +776,7 @@ private class GoldDropNearbyManager(private val context: Context) {
         fileNames.clear()
         synchronized(outgoingQueue) { outgoingQueue.clear(); queueRunning = false }
         outgoingNames.clear()
+        outgoingEndpoints.clear()
         outgoingDescriptors.values.forEach { runCatching { it.close() } }
         outgoingDescriptors.clear()
         connected.clear()
