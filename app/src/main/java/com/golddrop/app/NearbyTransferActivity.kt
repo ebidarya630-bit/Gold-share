@@ -1,0 +1,375 @@
+package com.golddrop.app
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.google.android.gms.nearby.Nearby
+import com.google.android.gms.nearby.connection.*
+import com.google.android.gms.common.api.Status
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
+
+private const val GOLD_DROP_SERVICE_ID = "com.golddrop.app.nearby.v1"
+private val gold = Color(0xFFFFC45B)
+private val night = Color(0xFF090A0D)
+private val panel = Color(0xFF17191F)
+
+private data class NearbyPeer(val id: String, val name: String)
+
+class NearbyTransferActivity : ComponentActivity() {
+    private lateinit var manager: GoldDropNearbyManager
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        manager = GoldDropNearbyManager(this)
+        setContent {
+            var status by remember { mutableStateOf("Choose a role to find another GOLD DROP phone.") }
+            val peers = remember { mutableStateListOf<NearbyPeer>() }
+            var pendingId by remember { mutableStateOf<String?>(null) }
+            var pendingName by remember { mutableStateOf("") }
+            var connectedId by remember { mutableStateOf<String?>(null) }
+            var transferProgress by remember { mutableFloatStateOf(0f) }
+            var transferLabel by remember { mutableStateOf("") }
+            var receivedFile by remember { mutableStateOf<File?>(null) }
+            var isScanning by remember { mutableStateOf(false) }
+
+            DisposableEffect(Unit) {
+                manager.listener = object : GoldDropNearbyManager.Listener {
+                    override fun onStatus(message: String) { status = message }
+                    override fun onPeerFound(id: String, name: String) {
+                        if (peers.none { it.id == id }) peers.add(NearbyPeer(id, name))
+                    }
+                    override fun onPeerLost(id: String) { peers.removeAll { it.id == id } }
+                    override fun onConnectionRequested(id: String, name: String) {
+                        pendingId = id
+                        pendingName = name
+                    }
+                    override fun onConnected(id: String, name: String) {
+                        connectedId = id
+                        pendingId = null
+                        status = "CONNECTED · $name"
+                    }
+                    override fun onDisconnected(id: String) {
+                        if (connectedId == id) connectedId = null
+                        status = "Device disconnected."
+                    }
+                    override fun onProgress(fileName: String, percent: Int, incoming: Boolean) {
+                        transferProgress = percent / 100f
+                        transferLabel = (if (incoming) "Receiving " else "Sending ") + fileName + " · $percent%"
+                    }
+                    override fun onReceived(file: File) {
+                        receivedFile = file
+                        status = "File received. Choose where to save it."
+                        transferProgress = 1f
+                    }
+                }
+                onDispose { manager.stop() }
+            }
+
+            val permissionsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+                if (result.values.all { it }) status = "Permissions granted. Choose Advertise or Discover."
+                else status = "Some nearby permissions were denied. Enable them in Android settings and retry."
+            }
+            val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null && connectedId != null) {
+                    runCatching { manager.sendFile(connectedId!!, uri) }
+                        .onFailure { status = "Could not send this file: ${it.localizedMessage ?: "unknown error"}" }
+                }
+            }
+            val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+                val file = receivedFile
+                if (uri != null && file != null) {
+                    runCatching {
+                        contentResolver.openOutputStream(uri)?.use { output -> file.inputStream().use { input -> input.copyTo(output) } }
+                            ?: error("Could not open destination")
+                        status = "Saved successfully."
+                    }.onFailure { status = "Save failed: ${it.localizedMessage ?: "unknown error"}" }
+                }
+            }
+
+            fun prepareAnd(action: () -> Unit) {
+                val missing = manager.requiredPermissions().filter {
+                    ContextCompat.checkSelfPermission(this@NearbyTransferActivity, it) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missing.isEmpty()) action() else permissionsLauncher.launch(missing.toTypedArray())
+            }
+
+            MaterialTheme(colorScheme = darkColorScheme(primary = gold, background = night, surface = panel, onSurface = Color.White, onBackground = Color.White)) {
+                Column(Modifier.fillMaxSize().background(night).padding(20.dp)) {
+                    Text("GOLD DROP", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
+                    Text("NEARBY CONNECTION", style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp))
+                    Spacer(Modifier.height(18.dp))
+                    Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(22.dp)) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(status, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = { prepareAnd { manager.startAdvertising(); isScanning = false } }, modifier = Modifier.weight(1f)) { Text("Be discoverable") }
+                                OutlinedButton(onClick = { prepareAnd { manager.startDiscovery(); isScanning = true } }, modifier = Modifier.weight(1f)) { Text("Find devices") }
+                            }
+                            OutlinedButton(onClick = { manager.stop(); peers.clear(); isScanning = false; status = "Discovery stopped." }, modifier = Modifier.fillMaxWidth()) { Text("Stop / reset") }
+                        }
+                    }
+                    if (pendingId != null) {
+                        Spacer(Modifier.height(14.dp))
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292116)), shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("Connection request", color = gold, fontWeight = FontWeight.Bold)
+                                Text("$pendingName wants to connect.", color = Color.White)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { manager.accept(pendingId!!); pendingId = null }, modifier = Modifier.weight(1f)) { Text("Accept") }
+                                    OutlinedButton(onClick = { manager.reject(pendingId!!); pendingId = null }, modifier = Modifier.weight(1f)) { Text("Decline") }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Text(if (isScanning) "NEARBY DEVICES" else "AVAILABLE DEVICES", color = gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(peers, key = { it.id }) { peer ->
+                            Row(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(15.dp)).clickable {
+                                manager.requestConnection(peer.id)
+                            }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(peer.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Tap to request a secure connection", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text("CONNECT  ›", color = gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (peers.isEmpty()) item {
+                            Text("No devices yet. On the second phone, install GOLD DROP and choose the opposite role.", color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp))
+                        }
+                    }
+                    if (connectedId != null) {
+                        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("CONNECTED", color = Color(0xFF62D6A0), fontWeight = FontWeight.Black)
+                                Button(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose a file and SEND") }
+                                if (transferLabel.isNotBlank()) {
+                                    Text(transferLabel, color = Color.White, style = MaterialTheme.typography.bodySmall)
+                                    LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth(), color = gold)
+                                }
+                                Button(onClick = { manager.disconnect(); connectedId = null }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3A2525))) { Text("Disconnect") }
+                            }
+                        }
+                    }
+                    receivedFile?.let { file ->
+                        Spacer(Modifier.height(10.dp))
+                        Card(colors = CardDefaults.cardColors(containerColor = panel)) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("Received: ${file.name}", color = Color.White)
+                                Button(onClick = { savePicker.launch(file.name) }, modifier = Modifier.fillMaxWidth()) { Text("Save received file") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (::manager.isInitialized) manager.stop()
+        super.onDestroy()
+    }
+}
+
+private class GoldDropNearbyManager(private val context: Context) {
+    interface Listener {
+        fun onStatus(message: String)
+        fun onPeerFound(id: String, name: String)
+        fun onPeerLost(id: String)
+        fun onConnectionRequested(id: String, name: String)
+        fun onConnected(id: String, name: String)
+        fun onDisconnected(id: String)
+        fun onProgress(fileName: String, percent: Int, incoming: Boolean)
+        fun onReceived(file: File)
+    }
+
+    var listener: Listener? = null
+    private val client = Nearby.getConnectionsClient(context)
+    private var endpointName = Build.MODEL ?: "Android device"
+    private val pendingFiles = ConcurrentHashMap<Long, Payload>()
+    private val fileNames = ConcurrentHashMap<Long, String>()
+    private val completedFiles = ConcurrentHashMap<Long, Payload>()
+    private val connected = ConcurrentHashMap.newKeySet<String>()
+
+    fun requiredPermissions(): List<String> = buildList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(Manifest.permission.BLUETOOTH_SCAN)
+            add(Manifest.permission.BLUETOOTH_ADVERTISE)
+            add(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
+    }
+
+    private val payloadCallback = object : PayloadCallback() {
+        override fun onPayloadReceived(endpointId: String, payload: Payload) {
+            when (payload.type) {
+                Payload.Type.BYTES -> {
+                    val message = payload.asBytes()?.toString(Charsets.UTF_8) ?: return
+                    val parts = message.split("|", limit = 3)
+                    if (parts.size == 3 && parts[0] == "FILE") {
+                        val id = parts[1].toLongOrNull() ?: return
+                        fileNames[id] = parts[2]
+                        finishFileIfReady(id)
+                    }
+                }
+                Payload.Type.FILE -> {
+                    pendingFiles[payload.id] = payload
+                }
+                else -> Unit
+            }
+        }
+
+        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+            val payload = pendingFiles[update.payloadId]
+            val name = fileNames[update.payloadId] ?: "file"
+            if (update.status == PayloadTransferUpdate.Status.IN_PROGRESS) {
+                val total = update.totalBytes
+                val percent = if (total > 0) ((update.bytesTransferred * 100) / total).toInt() else 0
+                listener?.onProgress(name, percent, incoming = true)
+            } else if (update.status == PayloadTransferUpdate.Status.SUCCESS && payload?.type == Payload.Type.FILE) {
+                completedFiles[update.payloadId] = payload
+                finishFileIfReady(update.payloadId)
+            } else if (update.status == PayloadTransferUpdate.Status.FAILURE || update.status == PayloadTransferUpdate.Status.CANCELED) {
+                listener?.onStatus("File transfer failed or was canceled.")
+            }
+        }
+    }
+
+    private fun finishFileIfReady(id: Long) {
+        val payload = completedFiles[id] ?: return
+        val name = fileNames[id] ?: return
+        val safeName = name.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "received_file" }
+        val uri = payload.asFile().asUri()
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: error("Received file is unavailable")
+            val folder = File(context.getExternalFilesDir(null), "Received").apply { mkdirs() }
+            val target = File(folder, safeName)
+            input.use { source -> FileOutputStream(target).use { output -> source.copyTo(output) } }
+            context.contentResolver.delete(uri, null, null)
+            completedFiles.remove(id)
+            pendingFiles.remove(id)
+            fileNames.remove(id)
+            listener?.onReceived(target)
+        } catch (error: Exception) {
+            listener?.onStatus("Could not prepare received file: ${error.localizedMessage ?: "unknown error"}")
+        }
+    }
+
+    private val lifecycleCallback = object : ConnectionLifecycleCallback() {
+        override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
+            listener?.onConnectionRequested(endpointId, info.endpointName)
+        }
+
+        override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
+            if (result.status.isSuccess) {
+                connected.add(endpointId)
+                listener?.onConnected(endpointId, endpointName)
+                client.stopAdvertising()
+                client.stopDiscovery()
+            } else {
+                listener?.onStatus("Connection was not completed. Try again.")
+            }
+        }
+
+        override fun onDisconnected(endpointId: String) {
+            connected.remove(endpointId)
+            listener?.onDisconnected(endpointId)
+        }
+    }
+
+    fun startAdvertising() {
+        client.stopDiscovery()
+        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
+        client.startAdvertising(endpointName, GOLD_DROP_SERVICE_ID, lifecycleCallback, options)
+            .addOnSuccessListener { listener?.onStatus("This phone is visible to nearby GOLD DROP devices.") }
+            .addOnFailureListener { listener?.onStatus("Could not become discoverable: ${it.localizedMessage}") }
+    }
+
+    fun startDiscovery() {
+        client.stopAdvertising()
+        val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
+        client.startDiscovery(GOLD_DROP_SERVICE_ID, object : EndpointDiscoveryCallback() {
+            override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
+                listener?.onPeerFound(endpointId, info.endpointName)
+            }
+            override fun onEndpointLost(endpointId: String) {
+                listener?.onPeerLost(endpointId)
+            }
+        }, options).addOnSuccessListener {
+            listener?.onStatus("Searching for nearby GOLD DROP phones…")
+        }.addOnFailureListener {
+            listener?.onStatus("Discovery could not start: ${it.localizedMessage}")
+        }
+    }
+
+    fun requestConnection(endpointId: String) {
+        client.requestConnection(endpointName, endpointId, lifecycleCallback)
+            .addOnFailureListener { listener?.onStatus("Connection request failed: ${it.localizedMessage}") }
+    }
+
+    fun accept(endpointId: String) {
+        client.acceptConnection(endpointId, payloadCallback)
+            .addOnFailureListener { listener?.onStatus("Could not accept connection: ${it.localizedMessage}") }
+    }
+
+    fun reject(endpointId: String) {
+        client.rejectConnection(endpointId)
+    }
+
+    fun sendFile(endpointId: String, uri: Uri) {
+        val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open selected file")
+        val payload = Payload.fromFile(descriptor)
+        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "shared_file"
+        val metadata = Payload.fromBytes("FILE|${payload.id}|$name".toByteArray(Charsets.UTF_8))
+        client.sendPayload(endpointId, metadata)
+            .addOnFailureListener { listener?.onStatus("Could not send file details: ${it.localizedMessage}") }
+        client.sendPayload(endpointId, payload)
+            .addOnSuccessListener { listener?.onStatus("Sending ${name}…") }
+            .addOnFailureListener { listener?.onStatus("File send failed: ${it.localizedMessage}") }
+    }
+
+    fun disconnect() {
+        connected.toList().forEach { client.disconnectFromEndpoint(it) }
+        connected.clear()
+        listener?.onStatus("Disconnected.")
+    }
+
+    fun stop() {
+        client.stopAdvertising()
+        client.stopDiscovery()
+        client.stopAllEndpoints()
+        connected.clear()
+    }
+}
