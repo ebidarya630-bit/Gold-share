@@ -146,6 +146,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             .edit().putString("items", transferHistory.joinToString("\n")).apply()
     }
     val outgoingNames = remember { ConcurrentHashMap<Long, String>() }
+    val handSendQueue = remember { java.util.ArrayDeque<Uri>() }
 
     val nearbyPermissions = remember {
         buildList {
@@ -208,6 +209,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
         outgoing.values.forEach { runCatching { it.close() } }
         outgoing.clear()
         outgoingNames.clear()
+        handSendQueue.clear()
         status = "GOLD HAND session ended."
     }
 
@@ -257,6 +259,56 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
         }
     }
 
+    fun sendNextHandFile(endpointId: String) {
+        if (outgoing.isNotEmpty()) return
+        val uri = handSendQueue.pollFirst()
+        if (uri == null) {
+            transferMessage = "All queued GOLD HAND files have been processed."
+            return
+        }
+        var pfd: android.os.ParcelFileDescriptor? = null
+        try {
+            val size = context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (index >= 0 && !cursor.isNull(index)) cursor.getLong(index) else -1L
+                } else -1L
+            } ?: -1L
+            require(size < 0L || size <= HAND_MAX_FILE_BYTES) { "Files must be 250 MB or smaller." }
+            pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("File unavailable")
+            val name = queryDisplayName(context, uri).replace("|", "_").replace("\n", "_").replace("\r", "_").take(120)
+            val mime = (context.contentResolver.getType(uri) ?: "application/octet-stream").replace("|", "_").replace("\n", "_").replace("\r", "_")
+            val filePayload = Payload.fromFile(pfd)
+            outgoing[filePayload.id] = pfd
+            outgoingNames[filePayload.id] = name
+            val metadata = Payload.fromBytes("GHFILE|\${filePayload.id}|$name|$mime".toByteArray(Charsets.UTF_8))
+            client.sendPayload(endpointId, metadata).addOnFailureListener {
+                client.cancelPayload(filePayload.id)
+                outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
+                if (outgoingNames.remove(filePayload.id) != null) {
+                    recordHistory("Failed · $name")
+                    transferMessage = "Could not send file details: \${it.localizedMessage}"
+                    sendNextHandFile(endpointId)
+                }
+            }
+            client.sendPayload(endpointId, filePayload).addOnSuccessListener {
+                transferMessage = "Sending $name…"
+            }.addOnFailureListener {
+                outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
+                if (outgoingNames.remove(filePayload.id) != null) {
+                    recordHistory("Failed · $name")
+                    transferMessage = "File send failed: \${it.localizedMessage}"
+                    sendNextHandFile(endpointId)
+                }
+            }
+        } catch (error: Exception) {
+            pfd?.let { runCatching { it.close() } }
+            recordHistory("Failed · \${queryDisplayName(context, uri)}")
+            transferMessage = "Could not prepare file: \${error.localizedMessage ?: "unknown error"}"
+            sendNextHandFile(endpointId)
+        }
+    }
+
     val payloadCallback = remember {
         object : PayloadCallback() {
             override fun onPayloadReceived(endpointId: String, payload: Payload) {
@@ -277,42 +329,10 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                                 }
                                 "RELEASE" -> {
                                     if (role == "SEND" && connectedId == endpointId && fileReadyAnimation) {
-                                        status = "Receiver opened their palm. Sending selected files…"
-                                        selectedUris.toList().forEach { uri ->
-                                            var pfd: android.os.ParcelFileDescriptor? = null
-                                            try {
-                                                val details = context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                                                    if (cursor.moveToFirst()) {
-                                                        val index = cursor.getColumnIndex(OpenableColumns.SIZE)
-                                                        if (index >= 0 && !cursor.isNull(index)) cursor.getLong(index) else -1L
-                                                    } else -1L
-                                                } ?: -1L
-                                                require(details < 0L || details <= HAND_MAX_FILE_BYTES) { "Files must be 250 MB or smaller." }
-                                                pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("File unavailable")
-                                                val name = queryDisplayName(context, uri).replace("|", "_").replace("\n", "_").replace("\r", "_").take(120)
-                                                val mime = (context.contentResolver.getType(uri) ?: "application/octet-stream").replace("|", "_").replace("\n", "_").replace("\r", "_")
-                                                val filePayload = Payload.fromFile(pfd)
-                                                outgoing[filePayload.id] = pfd
-                                                outgoingNames[filePayload.id] = name
-                                                val metadata = Payload.fromBytes("GHFILE|${filePayload.id}|$name|$mime".toByteArray(Charsets.UTF_8))
-                                                client.sendPayload(endpointId, metadata).addOnFailureListener {
-                                                    client.cancelPayload(filePayload.id)
-                                                    outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
-                                                    outgoingNames.remove(filePayload.id)
-                                                    recordHistory("Failed · $name")
-                                                    transferMessage = "Could not send file details: ${it.localizedMessage}"
-                                                }
-                                                client.sendPayload(endpointId, filePayload).addOnFailureListener {
-                                                    outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
-                                                    outgoingNames.remove(filePayload.id)
-                                                    recordHistory("Failed · $name")
-                                                    transferMessage = "File send failed: ${it.localizedMessage}"
-                                                }
-                                            } catch (error: Exception) {
-                                                pfd?.let { runCatching { it.close() } }
-                                                status = "Could not send selected file: ${error.localizedMessage}"
-                                            }
-                                        }
+                                        status = "Receiver opened their palm. Starting the GOLD HAND file queue…"
+                                        handSendQueue.clear()
+                                        selectedUris.forEach { handSendQueue.addLast(it) }
+                                        sendNextHandFile(endpointId)
                                         fileReadyAnimation = false
                                     }
                                 }
@@ -333,6 +353,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                         if (sentName != null) {
                             recordHistory("Sent · $sentName")
                             transferMessage = "Sent successfully: $sentName"
+                            sendNextHandFile(endpointId)
                         } else if (incomingPayloads.containsKey(update.payloadId)) {
                             completedPayloads.add(update.payloadId)
                             finishIncoming(update.payloadId)
@@ -341,8 +362,11 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     PayloadTransferUpdate.Status.FAILURE, PayloadTransferUpdate.Status.CANCELED -> {
                         outgoing.remove(update.payloadId)?.let { runCatching { it.close() } }
                         val failedName = outgoingNames.remove(update.payloadId)
-                        if (failedName != null) recordHistory("Failed · $failedName")
-                        transferMessage = "Transfer failed or was canceled."
+                        if (failedName != null) {
+                            recordHistory("Failed · $failedName")
+                            transferMessage = "Transfer failed or was canceled."
+                            sendNextHandFile(endpointId)
+                        }
                     }
                     else -> Unit
                 }
