@@ -67,6 +67,9 @@ class NearbyTransferActivity : ComponentActivity() {
             var transferProgress by remember { mutableFloatStateOf(0f) }
             var transferLabel by remember { mutableStateOf("") }
             var receivedFile by remember { mutableStateOf<File?>(null) }
+            var receivedFiles by remember {
+                mutableStateOf(File(getExternalFilesDir(null), "Received").listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: emptyList())
+            }
             var isScanning by remember { mutableStateOf(false) }
             var transferHistory by remember { mutableStateOf(getSharedPreferences("gold_drop_history", MODE_PRIVATE).getString("items", "").orEmpty().lines().filter { it.isNotBlank() }.take(20)) }
             fun addHistory(entry: String) {
@@ -102,6 +105,7 @@ class NearbyTransferActivity : ComponentActivity() {
                     }
                     override fun onReceived(file: File) {
                         receivedFile = file
+                        receivedFiles = (listOf(file) + receivedFiles.filterNot { it.absolutePath == file.absolutePath }).sortedByDescending { it.lastModified() }
                         status = "File received. Choose where to save it."
                         transferProgress = 1f
                     }
@@ -246,15 +250,21 @@ class NearbyTransferActivity : ComponentActivity() {
                             }
                         }
                     }
-                    receivedFile?.let { file ->
+                    if (receivedFiles.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
                         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF14251D)), shape = RoundedCornerShape(18.dp)) {
                             Column(Modifier.padding(14.dp)) {
-                                Text("✓  TRANSFER RECEIVED", color = Color(0xFF62D6A0), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium)
-                                Spacer(Modifier.height(5.dp))
-                                Text(file.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text("Ready to save · ${file.length() / 1024} KB", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                Button(onClick = { savePicker.launch(file.name) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) { Text("Save to my device") }
+                                Text("RECEIVED FILES", color = Color(0xFF62D6A0), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
+                                Spacer(Modifier.height(8.dp))
+                                receivedFiles.take(10).forEach { file ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(file.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                            Text("${file.length() / 1024} KB · Ready to save", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        TextButton(onClick = { receivedFile = file; savePicker.launch(file.name) }) { Text("Save") }
+                                    }
+                                }
                             }
                         }
                     }
