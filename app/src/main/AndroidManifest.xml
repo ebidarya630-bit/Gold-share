@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
-    <!-- Android 12+: request these at runtime only when GOLD TOUCH is started. -->
+    <!-- Android 12+: request these at runtime only when GOLD DROP is started. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:minSdkVersion="33" android:usesPermissionFlags="neverForLocation" />
-    <!-- Camera is used only during an explicitly started GOLD HAND gesture session. -->
+    <!-- Camera is used only during an explicitly started GOLD HAND (planned) gesture session. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- User-controlled foreground nearby presence. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -24,7 +24,7 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <application
         android:allowBackup="false"
-        android:label="GOLD DROP"
+        android:label="GOLD SHARE"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <service android:name=".GoldDropPresenceService" android:exported="false" android:foregroundServiceType="connectedDevice" />
