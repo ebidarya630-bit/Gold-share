@@ -8,6 +8,12 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.common.api.ApiException
@@ -26,7 +32,7 @@ private const val MAX_RECEIVE_BYTES = 250L * 1024L * 1024L
  * Incoming connections are never accepted automatically: the user must tap Accept.
  * Once accepted, this service can receive a file without keeping the Activity open.
  */
-class GoldDropPresenceService : Service() {
+class GoldDropPresenceService : Service(), SensorEventListener {
     private val client by lazy { Nearby.getConnectionsClient(this) }
     private var mode: String = ACTION_ADVERTISE
     private var endpointName: String = Build.MODEL ?: "Android device"
@@ -34,6 +40,10 @@ class GoldDropPresenceService : Service() {
     private var outgoingEndpointId: String? = null
     private var discoveredEndpointId: String? = null
     private var discoveredEndpointName: String? = null
+    private var touchMode = false
+    private var lastImpactAt = 0L
+    private var lastConnectAttemptAt = 0L
+    private var sensorManager: SensorManager? = null
     private val fileNames = ConcurrentHashMap<Long, String>()
     private val filePayloads = ConcurrentHashMap<Long, Payload>()
     private val completedPayloads = ConcurrentHashMap<Long, Payload>()
@@ -114,8 +124,16 @@ class GoldDropPresenceService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_RETRY -> {
-                mode = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
-                    .getString("mode", ACTION_ADVERTISE) ?: ACTION_ADVERTISE
+                val prefs = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
+                touchMode = prefs.getBoolean("touch_mode", false)
+                mode = prefs.getString("mode", ACTION_ADVERTISE) ?: ACTION_ADVERTISE
+                startPresence()
+                return START_STICKY
+            }
+            ACTION_TOUCH_MODE -> {
+                touchMode = true
+                getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit()
+                    .putBoolean("touch_mode", true).putBoolean("enabled", true).apply()
                 startPresence()
                 return START_STICKY
             }
@@ -151,10 +169,14 @@ class GoldDropPresenceService : Service() {
                 }
                 return START_STICKY
             }
-            ACTION_DISCOVER -> mode = ACTION_DISCOVER
-            ACTION_ADVERTISE -> mode = ACTION_ADVERTISE
-            else -> if (!isRunning) mode = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
-                .getString("mode", ACTION_ADVERTISE) ?: ACTION_ADVERTISE
+            ACTION_DISCOVER -> { touchMode = false; mode = ACTION_DISCOVER }
+            ACTION_ADVERTISE -> { touchMode = false; mode = ACTION_ADVERTISE }
+            ACTION_TOUCH_MODE -> Unit
+            else -> if (!isRunning) {
+                val prefs = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
+                touchMode = prefs.getBoolean("touch_mode", false)
+                mode = prefs.getString("mode", ACTION_ADVERTISE) ?: ACTION_ADVERTISE
+            }
         }
 
         startPresence()
@@ -166,7 +188,12 @@ class GoldDropPresenceService : Service() {
     private fun startPresence() {
         if (isRunning) stopPresence(clearEnabled = false)
         getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().remove("last_error").apply()
-        endpointName = Build.MODEL ?: "Android device"
+        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
+        endpointName = (Build.MODEL ?: "Android") + " · " + androidId.takeLast(4)
+        if (touchMode) {
+            startTouchPresence()
+            return
+        }
         if (mode == ACTION_DISCOVER) {
             client.stopAdvertising()
             val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
@@ -211,6 +238,96 @@ class GoldDropPresenceService : Service() {
                 }
         }
     }
+
+    /**
+     * Touch mode advertises and discovers at the same time. An impact-like
+     * accelerometer event is a trigger candidate; Nearby discovery supplies
+     * the second condition. Android sensors cannot identify which physical
+     * edge was touched, so this is a best-effort contact gesture detector.
+     */
+    private fun startTouchPresence() {
+        client.stopAdvertising()
+        client.stopDiscovery()
+        val manager = getSystemService(SENSOR_SERVICE) as SensorManager
+        sensorManager = manager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (sensor == null) {
+            reportStartFailure("Touch detection", IllegalStateException("This device has no accelerometer"))
+            return
+        }
+        manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+        val strategy = Strategy.P2P_CLUSTER
+        val options = DiscoveryOptions.Builder().setStrategy(strategy).build()
+        client.startDiscovery(SERVICE_ID, object : EndpointDiscoveryCallback() {
+            override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
+                discoveredEndpointId = endpointId
+                discoveredEndpointName = info.endpointName
+                if (SystemClock.elapsedRealtime() - lastImpactAt < TOUCH_WINDOW_MS &&
+                    endpointName > info.endpointName) {
+                    requestTouchConnection(endpointId, info.endpointName)
+                }
+            }
+            override fun onEndpointLost(endpointId: String) {
+                if (discoveredEndpointId == endpointId) {
+                    discoveredEndpointId = null
+                    discoveredEndpointName = null
+                }
+            }
+        }, options).addOnFailureListener { reportStartFailure("Nearby discovery", it) }
+
+        val advertisingOptions = AdvertisingOptions.Builder().setStrategy(strategy).build()
+        client.startAdvertising(endpointName, SERVICE_ID, lifecycleCallback, advertisingOptions)
+            .addOnSuccessListener {
+                isRunning = true
+                isActive = true
+                getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit()
+                    .putBoolean("enabled", true).putBoolean("touch_mode", true).apply()
+                updateNotification(localized(
+                    "GOLD DROP Touch is armed. Tap the top edges of two nearby phones.",
+                    "حالت لمسی GOLD DROP فعال است. دو گوشی را از لبه بالایی به هم تماس دهید."
+                ))
+            }
+            .addOnFailureListener { reportStartFailure("Nearby advertising", it) }
+    }
+
+    private fun requestTouchConnection(endpointId: String, name: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (!touchMode || now - lastImpactAt > TOUCH_WINDOW_MS ||
+            now - lastConnectAttemptAt < CONNECT_COOLDOWN_MS || outgoingEndpointId != null) return
+        lastConnectAttemptAt = now
+        outgoingEndpointId = endpointId
+        client.requestConnection(endpointName, endpointId, lifecycleCallback)
+            .addOnSuccessListener {
+                updateNotification("Touch detected · connecting to " + name)
+            }
+            .addOnFailureListener { error ->
+                outgoingEndpointId = null
+                updateNotification("Could not connect after touch: " + (error.localizedMessage ?: "unknown error"))
+            }
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (!touchMode || event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
+        val x = event.values[0]
+        val y = event.values[1]
+        val z = event.values[2]
+        val magnitude = kotlin.math.sqrt(x * x + y * y + z * z)
+        val impact = kotlin.math.abs(magnitude - SensorManager.GRAVITY_EARTH)
+        val now = SystemClock.elapsedRealtime()
+        if (impact >= IMPACT_THRESHOLD_G * SensorManager.GRAVITY_EARTH &&
+            now - lastImpactAt > IMPACT_DEBOUNCE_MS) {
+            lastImpactAt = now
+            discoveredEndpointId?.let { id ->
+                requestTouchConnection(id, discoveredEndpointName ?: "Nearby GOLD SHARE")
+            }
+            updateNotification(localized(
+                "Touch detected · checking nearby GOLD SHARE devices",
+                "تماس تشخیص داده شد · در حال بررسی گوشی‌های نزدیک"
+            ))
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private fun reportStartFailure(operation: String, error: Exception) {
         isRunning = false
@@ -279,6 +396,11 @@ class GoldDropPresenceService : Service() {
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
+        sensorManager?.unregisterListener(this)
+        sensorManager = null
+        touchMode = false
+        if (clearEnabled) getSharedPreferences("gold_drop_background", MODE_PRIVATE)
+            .edit().putBoolean("touch_mode", false).apply()
         isRunning = false
         isActive = false
         pendingEndpointId = null
@@ -345,6 +467,11 @@ class GoldDropPresenceService : Service() {
             private set
 
         const val ACTION_ADVERTISE = "com.golddrop.app.action.ADVERTISE"
+        const val ACTION_TOUCH_MODE = "com.golddrop.app.action.TOUCH_MODE"
+        private const val IMPACT_THRESHOLD_G = 1.35f
+        private const val IMPACT_DEBOUNCE_MS = 900L
+        private const val TOUCH_WINDOW_MS = 5_000L
+        private const val CONNECT_COOLDOWN_MS = 8_000L
         const val ACTION_DISCOVER = "com.golddrop.app.action.DISCOVER"
         const val ACTION_STOP = "com.golddrop.app.action.STOP"
         const val ACTION_RETRY = "com.golddrop.app.action.RETRY"
