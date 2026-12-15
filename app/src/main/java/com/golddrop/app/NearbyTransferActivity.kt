@@ -61,12 +61,19 @@ private data class QueuedDropFile(val endpointId: String, val uri: Uri)
 
 class NearbyTransferActivity : ComponentActivity() {
     private lateinit var manager: GoldDropNearbyManager
+    private var currentMode = GoldDropPresenceService.ACTION_DISCOVER
+    private var backgroundWasStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         manager = GoldDropNearbyManager(this)
+        currentMode = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
+            .getString("mode", GoldDropPresenceService.ACTION_DISCOVER) ?: GoldDropPresenceService.ACTION_DISCOVER
         setContent {
-            var status by remember { mutableStateOf("Start a GOLD DROP session to share with a nearby phone.") }
+            val language = getSharedPreferences("gold_share_settings", MODE_PRIVATE).getString("language", "en") ?: "en"
+            val fa = language == "fa"
+            fun tr(en: String, faText: String) = if (fa) faText else en
+            var status by remember { mutableStateOf(tr("Start a GOLD DROP session to share with a nearby phone.", "برای اشتراک‌گذاری با گوشی نزدیک، گلد دراپ را شروع کنید.")) }
             val peers = remember { mutableStateListOf<NearbyPeer>() }
             var pendingId by remember { mutableStateOf<String?>(null) }
             var pendingName by remember { mutableStateOf("") }
@@ -138,6 +145,7 @@ class NearbyTransferActivity : ComponentActivity() {
                 if (result.values.all { it }) {
                     when (action) {
                         "ADVERTISE" -> {
+                            currentMode = GoldDropPresenceService.ACTION_ADVERTISE
                             peers.clear()
                             selectedPeerId = null
                             runCatching { manager.startAdvertising() }
@@ -145,6 +153,7 @@ class NearbyTransferActivity : ComponentActivity() {
                             isScanning = false
                         }
                         "DISCOVER" -> {
+                            currentMode = GoldDropPresenceService.ACTION_DISCOVER
                             peers.clear()
                             selectedPeerId = null
                             runCatching { manager.startDiscovery() }
@@ -184,12 +193,14 @@ class NearbyTransferActivity : ComponentActivity() {
                 if (missing.isEmpty()) {
                     when (action) {
                         "ADVERTISE" -> {
+                            currentMode = GoldDropPresenceService.ACTION_ADVERTISE
                             peers.clear()
                             selectedPeerId = null
                             manager.startAdvertising()
                             isScanning = false
                         }
                         "DISCOVER" -> {
+                            currentMode = GoldDropPresenceService.ACTION_DISCOVER
                             peers.clear()
                             selectedPeerId = null
                             manager.startDiscovery()
@@ -206,7 +217,7 @@ class NearbyTransferActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(primary = gold, background = night, surface = panel, onSurface = Color.White, onBackground = Color.White)) {
                 Column(Modifier.fillMaxSize().background(night).padding(20.dp)) {
                     Text("GOLD SHARE", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
-                    Text("GOLD DROP  ·  NEARBY SHARING", style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = 2.sp)
+                    Text(tr("GOLD DROP  ·  NEARBY SHARING", "گلد دراپ · اشتراک‌گذاری نزدیک"), style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(14.dp))
                     ConnectionWave(connected = connectedId != null, accent = gold)
                     Spacer(Modifier.height(8.dp))
@@ -236,30 +247,30 @@ class NearbyTransferActivity : ComponentActivity() {
                             Text(status, color = Color.White, style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = { prepareAnd("ADVERTISE") }, modifier = Modifier.weight(1f)) { Text("Be discoverable") }
-                                OutlinedButton(onClick = { prepareAnd("DISCOVER") }, modifier = Modifier.weight(1f)) { Text("Find devices") }
+                                Button(onClick = { prepareAnd("ADVERTISE") }, modifier = Modifier.weight(1f)) { Text(tr("Be discoverable", "قابل‌شناسایی شو")) }
+                                OutlinedButton(onClick = { prepareAnd("DISCOVER") }, modifier = Modifier.weight(1f)) { Text(tr("Find devices", "پیدا کردن دستگاه‌ها")) }
                             }
-                            OutlinedButton(onClick = { manager.stop(); peers.clear(); selectedPeerId = null; isScanning = false; status = "Discovery stopped." }, modifier = Modifier.fillMaxWidth()) { Text("Stop / reset") }
+                            OutlinedButton(onClick = { manager.stop(); peers.clear(); selectedPeerId = null; isScanning = false; status = tr("Discovery stopped.", "جستجو متوقف شد.") }, modifier = Modifier.fillMaxWidth()) { Text(tr("Stop / reset", "توقف و بازنشانی")) }
                         }
                     }
                     if (pendingId != null) {
                         Spacer(Modifier.height(14.dp))
                         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292116)), shape = RoundedCornerShape(18.dp)) {
                             Column(Modifier.padding(14.dp)) {
-                                Text("Connection request", color = gold, fontWeight = FontWeight.Bold)
-                                Text("$pendingName wants to connect.", color = Color.White)
+                                Text(tr("Connection request", "درخواست اتصال"), color = gold, fontWeight = FontWeight.Bold)
+                                Text(tr("$pendingName wants to connect.", "$pendingName می‌خواهد متصل شود."), color = Color.White)
                                 Spacer(Modifier.height(8.dp))
-                                Text("SECURITY CODE  $pendingDigits", color = gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge, letterSpacing = 2.sp)
-                                Text("Compare this code with the other phone. Accept only if both codes match.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Text(tr("SECURITY CODE  $pendingDigits", "کد امنیتی  $pendingDigits"), color = gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge, letterSpacing = 2.sp)
+                                Text(tr("Compare this code with the other phone. Accept only if both codes match.", "کد را با گوشی مقابل مقایسه کنید. فقط در صورت یکسان بودن، درخواست را بپذیرید."), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { manager.accept(pendingId!!); pendingId = null; pendingDigits = "" }, modifier = Modifier.weight(1f)) { Text("Accept") }
-                                    OutlinedButton(onClick = { manager.reject(pendingId!!); pendingId = null; pendingDigits = "" }, modifier = Modifier.weight(1f)) { Text("Decline") }
+                                    Button(onClick = { manager.accept(pendingId!!); pendingId = null; pendingDigits = "" }, modifier = Modifier.weight(1f)) { Text(tr("Accept", "پذیرفتن")) }
+                                    OutlinedButton(onClick = { manager.reject(pendingId!!); pendingId = null; pendingDigits = "" }, modifier = Modifier.weight(1f)) { Text(tr("Decline", "رد کردن")) }
                                 }
                             }
                         }
                     }
                     Spacer(Modifier.height(18.dp))
-                    Text(if (isScanning) "NEARBY DEVICES" else "AVAILABLE DEVICES", color = gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(if (isScanning) tr("NEARBY DEVICES", "دستگاه‌های نزدیک") else tr("AVAILABLE DEVICES", "دستگاه‌های در دسترس"), color = gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(peers, key = { it.id }) { peer ->
                             Row(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(15.dp)).clickable {
@@ -267,7 +278,7 @@ class NearbyTransferActivity : ComponentActivity() {
                             }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(peer.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text("Tap to request a secure connection", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    Text(tr("Tap to request a secure connection", "برای درخواست اتصال امن لمس کنید"), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 }
                                 Text("CONNECT  ›", color = gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
@@ -285,24 +296,24 @@ class NearbyTransferActivity : ComponentActivity() {
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     Column {
-                                        Text("SECURE CONNECTION ACTIVE", color = Color(0xFF62D6A0), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
-                                        Text("You're ready to share", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text(tr("SECURE CONNECTION ACTIVE", "اتصال امن برقرار است"), color = Color(0xFF62D6A0), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+                                        Text(tr("You're ready to share", "آماده ارسال و دریافت هستید"), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 Spacer(Modifier.height(13.dp))
-                                Text("SEND A FILE", color = gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp)
-                                Text("Select one or several photos, videos, documents or other files. Each transfer is shown below with its live progress.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Text(tr("SEND A FILE", "ارسال فایل"), color = gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp)
+                                Text(tr("Select one or several photos, videos, documents or other files. Each transfer is shown below with its live progress.", "یک یا چند عکس، ویدئو یا سند انتخاب کنید. پیشرفت هر انتقال در همین صفحه نمایش داده می‌شود."), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.height(9.dp))
                                 Button(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp)) {
-                                    Text("↑   Choose files to send", fontWeight = FontWeight.Bold)
+                                    Text(tr("↑   Choose files to send", "↑   انتخاب فایل برای ارسال"), fontWeight = FontWeight.Bold)
                                 }
                                 Spacer(Modifier.height(12.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("↓", color = gold, fontWeight = FontWeight.Black)
                                     Spacer(Modifier.width(8.dp))
                                     Column {
-                                        Text("RECEIVE FILES", color = gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
-                                        Text("Incoming files appear here automatically after the sender shares them.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        Text(tr("RECEIVE FILES", "دریافت فایل‌ها"), color = gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+                                        Text(tr("Incoming files appear here automatically after the sender shares them.", "پس از ارسال توسط گوشی مقابل، فایل‌های دریافتی به‌صورت خودکار اینجا ظاهر می‌شوند."), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                                 if (transferLabel.isNotBlank()) {
@@ -312,9 +323,9 @@ class NearbyTransferActivity : ComponentActivity() {
                                     LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth(), color = gold, trackColor = Color(0xFF34363B))
                                 }
                                 Spacer(Modifier.height(14.dp))
-                                OutlinedButton(onClick = { manager.cancelTransfers(); status = "Active transfers cancelled." }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Cancel active transfers") }
+                                OutlinedButton(onClick = { manager.cancelTransfers(); status = tr("Active transfers cancelled.", "انتقال‌های فعال لغو شدند.") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text(tr("Cancel active transfers", "لغو انتقال‌ها")) }
                                 Spacer(Modifier.height(8.dp))
-                                OutlinedButton(onClick = { manager.disconnect(); connectedId = null }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("End secure session") }
+                                OutlinedButton(onClick = { manager.disconnect(); connectedId = null }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text(tr("End secure session", "پایان اتصال امن")) }
                             }
                         }
                     }
@@ -360,6 +371,24 @@ class NearbyTransferActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onStop() {
+        if (!isFinishing && getSharedPreferences("gold_drop_background", MODE_PRIVATE).getBoolean("enabled", false)) {
+            if (::manager.isInitialized) manager.stop()
+            val intent = Intent(this, GoldDropPresenceService::class.java).setAction(currentMode)
+            runCatching { ContextCompat.startForegroundService(this, intent) }
+            backgroundWasStarted = true
+        }
+        super.onStop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (backgroundWasStarted) {
+            startService(Intent(this, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_PAUSE_FOR_FOREGROUND))
+            backgroundWasStarted = false
         }
     }
 
