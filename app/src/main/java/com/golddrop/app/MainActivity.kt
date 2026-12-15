@@ -44,6 +44,8 @@ import kotlin.math.sin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.VideoView
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
@@ -76,8 +78,17 @@ class MainActivity : ComponentActivity() {
             var showIntro by remember { mutableStateOf(true) }
             var refreshKey by remember { mutableIntStateOf(0) }
             var statusText by remember { mutableStateOf("Your device setup is ready to check.") }
+            var bootVideoUri by remember { mutableStateOf(prefs.getString("boot_video_uri", null)?.let(Uri::parse)) }
 
-            LaunchedEffect(Unit) { delay(1900); showIntro = false }
+            LaunchedEffect(Unit) { delay(2600); showIntro = false }
+            val bootVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) {
+                    runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    bootVideoUri = uri
+                    prefs.edit().putString("boot_video_uri", uri.toString()).apply()
+                    showIntro = true
+                }
+            }
 
             val preset = dropThemes.firstOrNull { it.name == selectedThemeName } ?: dropThemes.first()
             val accent = if (selectedThemeName == "Custom") Color(customAccent) else preset.accent
@@ -193,6 +204,9 @@ class MainActivity : ComponentActivity() {
                         showCustom = showCustom, onToggleCustom = { showCustom = !showCustom },
                         onSelectTheme = { saveTheme(it) },
                         waveStyle = waveStyle, onSelectWaveStyle = { waveStyle = it; prefs.edit().putString("wave_style", it).apply() },
+                        bootVideoSelected = bootVideoUri != null,
+                        onChooseBootVideo = { bootVideoPicker.launch(arrayOf("video/*", "image/*")) },
+                        onResetBootVideo = { bootVideoUri = null; prefs.edit().remove("boot_video_uri").apply() },
                         onCustomAccent = { saveTheme("Custom", it) },
                         onCustomBackground = { saveTheme("Custom", bgInt = it) },
                         customAccent = customAccent, customBackground = customBackground,
@@ -214,7 +228,7 @@ class MainActivity : ComponentActivity() {
                         onOpenTransfer = { startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) }
                     )
                     AnimatedVisibility(visible = showIntro) {
-                        BootIntro(accent = accent, background = bg)
+                        BootIntro(accent = accent, background = bg, customMedia = bootVideoUri)
                     }
                 }
             }
@@ -227,6 +241,7 @@ private fun MainScreen(
     themeName: String, accent: Color, surface: Color, bg: Color,
     showCustom: Boolean, onToggleCustom: () -> Unit, onSelectTheme: (String) -> Unit,
     waveStyle: String, onSelectWaveStyle: (String) -> Unit,
+    bootVideoSelected: Boolean, onChooseBootVideo: () -> Unit, onResetBootVideo: () -> Unit,
     onCustomAccent: (Int) -> Unit, onCustomBackground: (Int) -> Unit,
     customAccent: Int, customBackground: Int,
     nearbyGranted: Boolean, cameraGranted: Boolean, notificationsGranted: Boolean, batteryUnrestricted: Boolean,
@@ -330,6 +345,14 @@ private fun MainScreen(
             }
             Text("Your choice is saved on this phone and used in the connection screen.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
+        SectionTitle("Boot animation", "Personalize the animation shown when GOLD DROP opens.", accent)
+        SurfaceCard(surface) {
+            Text(if (bootVideoSelected) "A gallery animation is selected." else "Using the built-in GOLD DROP light-wave animation.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onChooseBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Choose video or image from gallery") }
+            if (bootVideoSelected) OutlinedButton(onClick = onResetBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Use default boot animation") }
+            Text("Choose a short video or image. Videos play muted; the selection stays on this device. Some cloud-only gallery items may not remain available offline.", color = muted, style = MaterialTheme.typography.bodySmall)
+        }
 
         SectionTitle("Device activation", "A guided setup, with you in control.", accent)
         SurfaceCard(surface) {
@@ -395,7 +418,7 @@ private fun MainScreen(
 }
 
 @Composable
-private fun BootIntro(accent: Color, background: Color) {
+private fun BootIntro(accent: Color, background: Color, customMedia: Uri?) {
     val transition = rememberInfiniteTransition(label = "boot")
     val travel by transition.animateFloat(
         initialValue = 0f,
@@ -410,6 +433,21 @@ private fun BootIntro(accent: Color, background: Color) {
         label = "bootPulse"
     )
     Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
+        if (customMedia != null) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val video = remember(customMedia) { VideoView(context) }
+            DisposableEffect(video) {
+                video.setVideoURI(customMedia)
+                video.setOnPreparedListener { player -> player.isLooping = true; player.setVolume(0f, 0f); player.start() }
+                onDispose { runCatching { video.stopPlayback() } }
+            }
+            AndroidView(factory = { video }, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .30f)))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("GOLD DROP", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
+                Text("CONNECTING WORLDS", color = accent, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.2.sp)
+            }
+        } else {
         Canvas(Modifier.fillMaxSize()) {
             val headY = travel * size.height
             drawRect(
@@ -450,6 +488,7 @@ private fun BootIntro(accent: Color, background: Color) {
             Text("GOLD DROP", color = ink, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
             Spacer(Modifier.height(7.dp))
             Text("CONNECTING WORLDS", color = accent, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.2.sp)
+        }
         }
     }
 }
