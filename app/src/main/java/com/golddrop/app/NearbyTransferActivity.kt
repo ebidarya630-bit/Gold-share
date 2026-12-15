@@ -102,6 +102,7 @@ class NearbyTransferActivity : ComponentActivity() {
                     override fun onConnected(id: String, name: String) {
                         connectedId = id
                         selectedPeerId = id
+                        isScanning = false
                         pendingId = null
                         pendingDigits = ""
                         status = "CONNECTED · $name"
@@ -188,8 +189,8 @@ class NearbyTransferActivity : ComponentActivity() {
                             Text(status, color = Color.White, style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = { prepareAnd { manager.startAdvertising(); isScanning = false } }, modifier = Modifier.weight(1f)) { Text("Be discoverable") }
-                                OutlinedButton(onClick = { prepareAnd { manager.startDiscovery(); isScanning = true } }, modifier = Modifier.weight(1f)) { Text("Find devices") }
+                                Button(onClick = { prepareAnd { peers.clear(); selectedPeerId = null; manager.startAdvertising(); isScanning = false } }, modifier = Modifier.weight(1f)) { Text("Be discoverable") }
+                                OutlinedButton(onClick = { prepareAnd { peers.clear(); selectedPeerId = null; manager.startDiscovery(); isScanning = true } }, modifier = Modifier.weight(1f)) { Text("Find devices") }
                             }
                             OutlinedButton(onClick = { manager.stop(); peers.clear(); selectedPeerId = null; isScanning = false; status = "Discovery stopped." }, modifier = Modifier.fillMaxWidth()) { Text("Stop / reset") }
                         }
@@ -671,7 +672,7 @@ private fun GoldRadar(
                     detectTapGestures { tap ->
                         val hitRadius = 30.dp.toPx()
                         val nearest = peers.mapIndexed { index, peer ->
-                            val point = radarPeerCenter(index, peers.size, size.width, size.height)
+                            val point = radarPeerCenter(index, peers.size, size.width.toFloat(), size.height.toFloat())
                             val dx = tap.x - point.x
                             val dy = tap.y - point.y
                             peer to (dx * dx + dy * dy)
