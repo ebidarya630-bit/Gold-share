@@ -104,6 +104,9 @@ class MainActivity : ComponentActivity() {
                     val backgroundState = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
                     dropEnabled = backgroundState.getBoolean("enabled", false)
                     dropMode = backgroundState.getString("mode", GoldDropPresenceService.ACTION_ADVERTISE) ?: GoldDropPresenceService.ACTION_ADVERTISE
+                    backgroundState.getString("last_error", null)?.let { failure ->
+                        if (statusText != failure) statusText = failure
+                    }
                     delay(1500)
                 }
             }
@@ -184,7 +187,7 @@ class MainActivity : ComponentActivity() {
             fun startBackgroundPresence(action: String) {
                 dropEnabled = true
                 getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit()
-                    .putString("mode", action).putBoolean("enabled", true).apply()
+                    .putString("mode", action).putBoolean("enabled", true).remove("last_error").apply()
                 val required = buildList {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         add(Manifest.permission.BLUETOOTH_SCAN)
