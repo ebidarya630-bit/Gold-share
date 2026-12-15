@@ -304,7 +304,8 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
         } catch (error: Exception) {
             pfd?.let { runCatching { it.close() } }
             recordHistory("Failed · ${queryDisplayName(context, uri)}")
-            transferMessage = "Could not prepare file: ${error.localizedMessage ?: "unknown error"}"
+            val errorMessage = error.localizedMessage ?: "unknown error"
+            transferMessage = "Could not prepare file: $errorMessage"
             sendNextHandFile(endpointId)
         }
     }
