@@ -106,8 +106,14 @@ class MainActivity : ComponentActivity() {
                         add(Manifest.permission.BLUETOOTH_SCAN)
                         add(Manifest.permission.BLUETOOTH_ADVERTISE)
                         add(Manifest.permission.BLUETOOTH_CONNECT)
-                    } else add(Manifest.permission.ACCESS_FINE_LOCATION)
-                    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    }
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        add(Manifest.permission.POST_NOTIFICATIONS)
+                        add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                    }
                 }
                 val missing = required.filter { ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED }
                 if (missing.isEmpty()) { statusText = "All currently required nearby permissions are granted."; refreshKey++ }
@@ -134,7 +140,11 @@ class MainActivity : ComponentActivity() {
             val nearbyGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
                     .all { ContextCompat.checkSelfPermission(this@MainActivity, it) == PackageManager.PERMISSION_GRANTED }
-            } else ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            } else {
+                val coarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val fine = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                coarse && fine
+            }
             val cameraGranted = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             val notificationsGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             val powerManager = getSystemService(POWER_SERVICE) as PowerManager
