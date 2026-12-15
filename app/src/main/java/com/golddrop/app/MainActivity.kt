@@ -68,6 +68,20 @@ private val ink = Color(0xFFF6F3EC)
 private val muted = Color(0xFFA8ABB4)
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        val background = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
+        if (background.getBoolean("enabled", false)) {
+            val mode = background.getString("mode", GoldDropPresenceService.ACTION_ADVERTISE) ?: GoldDropPresenceService.ACTION_ADVERTISE
+            runCatching {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, GoldDropPresenceService::class.java).setAction(mode)
+                )
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("gold_drop_settings", MODE_PRIVATE)
