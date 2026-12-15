@@ -270,10 +270,10 @@ private fun MainScreen(
                 Text("YOUR WORLD. YOUR COLORS.", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
                 Spacer(Modifier.height(8.dp))
                 Text("Share in a touch.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("A calm, seamless way to connect nearby devices.", color = muted, style = MaterialTheme.typography.bodyMedium)
+                Text("Discover nearby phones, connect securely, then send or receive files.", color = muted, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniPill("GOLD TOUCH", accent)
+                    MiniPill("GOLD DROP · ACTIVE", accent)
                     MiniPill("GOLD HAND · COMING LATER", accent)
                 }
             }
@@ -373,7 +373,7 @@ private fun MainScreen(
         }
 
 
-        SectionTitle("Background connection", "Stay discoverable or keep searching after leaving the app.", accent)
+        SectionTitle("GOLD DROP background mode", "Keep nearby discovery available when you leave the app.", accent)
         SurfaceCard(surface) {
             Text("Choose one background mode. GOLD SHARE will show an ongoing Android notification with a Stop action. You can leave the app; the service keeps the selected Nearby mode active while Android allows it.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
