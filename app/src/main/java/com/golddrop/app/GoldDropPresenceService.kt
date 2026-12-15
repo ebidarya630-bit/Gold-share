@@ -101,9 +101,18 @@ class GoldDropPresenceService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action != ACTION_STOP && intent?.action != ACTION_PAUSE_FOR_FOREGROUND) {
+            startForeground(NOTIFICATION_ID, buildNotification(localized("Preparing nearby presence…", "در حال آماده‌سازی ارتباط نزدیک…")))
+        }
         when (intent?.action) {
             ACTION_STOP -> {
-                stopPresence()
+                stopPresence(clearEnabled = true)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE_FOR_FOREGROUND -> {
+                stopPresence(clearEnabled = false)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -141,7 +150,6 @@ class GoldDropPresenceService : Service() {
                 .getString("mode", ACTION_ADVERTISE) ?: ACTION_ADVERTISE
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification("Preparing nearby presence…"))
         startPresence()
         return START_STICKY
     }
@@ -172,9 +180,12 @@ class GoldDropPresenceService : Service() {
                 }
             }, options).addOnSuccessListener {
                 isRunning = true
-                updateNotification("Searching nearby · runs in background")
+                getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).putBoolean("enabled", true).apply()
+                updateNotification(localized("Searching nearby · runs in background", "در حال جستجوی دستگاه‌های نزدیک · فعال در پس‌زمینه"))
             }.addOnFailureListener {
-                updateNotification("Could not start search. Open GOLD DROP to retry.")
+                getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+                updateNotification(localized("Could not start search. Open GOLD DROP to retry.", "جستجو شروع نشد. برنامه را باز کنید و دوباره تلاش کنید."))
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         } else {
@@ -183,14 +194,19 @@ class GoldDropPresenceService : Service() {
             client.startAdvertising(endpointName, SERVICE_ID, lifecycleCallback, options)
                 .addOnSuccessListener {
                     isRunning = true
-                    updateNotification("Available to nearby devices · runs in background")
+                    getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).putBoolean("enabled", true).apply()
+                    updateNotification(localized("Available to nearby devices · runs in background", "برای دستگاه‌های نزدیک قابل‌شناسایی است · فعال در پس‌زمینه"))
                 }.addOnFailureListener {
-                    updateNotification("Could not become discoverable. Open GOLD DROP to retry.")
+                    getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+                    updateNotification(localized("Could not become discoverable. Open GOLD DROP to retry.", "قابل‌شناسایی شدن فعال نشد. برنامه را باز کنید و دوباره تلاش کنید."))
+                    stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
         }
-        getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).putBoolean("enabled", true).apply()
     }
+
+    private fun localized(en: String, fa: String): String =
+        if (getSharedPreferences("gold_share_settings", MODE_PRIVATE).getString("language", "en") == "fa") fa else en
 
     private fun finishFileIfReady(id: Long) {
         val payload = completedPayloads[id] ?: return
@@ -232,7 +248,7 @@ class GoldDropPresenceService : Service() {
         }
     }
 
-    private fun stopPresence() {
+    private fun stopPresence(clearEnabled: Boolean = true) {
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
@@ -240,7 +256,9 @@ class GoldDropPresenceService : Service() {
         pendingEndpointId = null
         discoveredEndpointId = null
         discoveredEndpointName = null
-        getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+        if (clearEnabled) {
+            getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+        }
     }
 
     private fun createNotificationChannel() {
@@ -290,7 +308,7 @@ class GoldDropPresenceService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        stopPresence()
+        stopPresence(clearEnabled = false)
         super.onDestroy()
     }
 
@@ -298,6 +316,7 @@ class GoldDropPresenceService : Service() {
         const val ACTION_ADVERTISE = "com.golddrop.app.action.ADVERTISE"
         const val ACTION_DISCOVER = "com.golddrop.app.action.DISCOVER"
         const val ACTION_STOP = "com.golddrop.app.action.STOP"
+        const val ACTION_PAUSE_FOR_FOREGROUND = "com.golddrop.app.action.PAUSE_FOR_FOREGROUND"
         const val ACTION_ACCEPT = "com.golddrop.app.action.ACCEPT"
         const val ACTION_DECLINE = "com.golddrop.app.action.DECLINE"
         const val ACTION_CONNECT = "com.golddrop.app.action.CONNECT"
