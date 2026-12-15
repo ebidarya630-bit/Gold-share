@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
             var statusText by remember { mutableStateOf("Your device setup is ready to check.") }
             var bootVideoUri by remember { mutableStateOf(prefs.getString("boot_video_uri", null)?.let(Uri::parse)) }
 
-            LaunchedEffect(Unit) { delay(2600); showIntro = false }
+            LaunchedEffect(showIntro) { if (showIntro) { delay(2600); showIntro = false } }
             val bootVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) {
                     runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
