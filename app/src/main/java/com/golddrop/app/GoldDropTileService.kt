@@ -27,18 +27,26 @@ class GoldDropTileService : TileService() {
                 .setAction(GoldDropPresenceService.ACTION_STOP))
             prefs.edit().putBoolean("enabled", false).putBoolean("touch_mode", false).apply()
         } else {
-            val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                arrayOf(
-                    android.Manifest.permission.BLUETOOTH_SCAN,
-                    android.Manifest.permission.BLUETOOTH_ADVERTISE,
-                    android.Manifest.permission.BLUETOOTH_CONNECT
-                )
-            } else emptyArray()
+            val required = buildList {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    add(android.Manifest.permission.BLUETOOTH_SCAN)
+                    add(android.Manifest.permission.BLUETOOTH_ADVERTISE)
+                    add(android.Manifest.permission.BLUETOOTH_CONNECT)
+                } else {
+                    add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                }
+                if (Build.VERSION.SDK_INT >= 33) {
+                    add(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                    add(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
             val missing = required.any {
                 checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
             }
             if (missing) {
                 val launch = Intent(this, MainActivity::class.java)
+                    .putExtra("enable_gold_drop_touch", true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 startActivityAndCollapse(launch)
             } else {
