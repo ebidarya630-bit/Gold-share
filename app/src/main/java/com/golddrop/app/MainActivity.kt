@@ -280,7 +280,7 @@ class MainActivity : ComponentActivity() {
                             getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).apply()
                             if (dropEnabled) startBackgroundPresence(mode)
                         },
-                        onActivate = { requestNearby() },
+                        onActivate = { startBackgroundPresence(dropMode) },
                         onBackgroundAdvertise = { startBackgroundPresence(GoldDropPresenceService.ACTION_ADVERTISE) },
                         onBackgroundDiscover = { startBackgroundPresence(GoldDropPresenceService.ACTION_DISCOVER) },
                         onStopBackground = { stopBackgroundPresence() },
@@ -438,7 +438,7 @@ private fun MainScreen(
             StatusRow(if (fa) "دوربین" else "Camera", if (fa) "فقط هنگام استفاده از GOLD HAND لازم است" else "Required while using an active GOLD HAND camera session", cameraGranted, accent, fa)
             Spacer(Modifier.height(16.dp))
             Button(onClick = onActivate, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-                Text(if (fa) "فعال‌سازی مجوزهای دستگاه" else "Activate on this device", fontWeight = FontWeight.Bold)
+                Text(if (fa) "شروع GOLD DROP" else "Start GOLD DROP", fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text(if (fa) "به‌روزرسانی وضعیت دستگاه" else "Refresh device status") }
