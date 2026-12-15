@@ -300,6 +300,7 @@ private class GoldDropNearbyManager(private val context: Context) {
     private val fileNames = ConcurrentHashMap<Long, String>()
     private val completedFiles = ConcurrentHashMap<Long, Payload>()
     private val connected = ConcurrentHashMap.newKeySet<String>()
+    private val endpointNames = ConcurrentHashMap<String, String>()
     private val outgoingNames = ConcurrentHashMap<Long, String>()
     private val activePayloadIds = ConcurrentHashMap.newKeySet<Long>()
 
@@ -409,13 +410,14 @@ private class GoldDropNearbyManager(private val context: Context) {
 
     private val lifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
+            endpointNames[endpointId] = info.endpointName
             listener?.onConnectionRequested(endpointId, info.endpointName, info.authenticationDigits)
         }
 
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
             if (result.status.isSuccess) {
                 connected.add(endpointId)
-                listener?.onConnected(endpointId, endpointName)
+                listener?.onConnected(endpointId, endpointNames[endpointId] ?: "Nearby device")
                 client.stopAdvertising()
                 client.stopDiscovery()
             } else {
@@ -425,6 +427,7 @@ private class GoldDropNearbyManager(private val context: Context) {
 
         override fun onDisconnected(endpointId: String) {
             connected.remove(endpointId)
+            endpointNames.remove(endpointId)
             listener?.onDisconnected(endpointId)
         }
     }
