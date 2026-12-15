@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
                         add(Manifest.permission.BLUETOOTH_CONNECT)
                     } else {
                         add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACCESS_FINE_LOCATION)
+                        add(Manifest.permission.ACCESS_FINE_LOCATION)
                     }
                     if (Build.VERSION.SDK_INT >= 33) {
                         add(Manifest.permission.POST_NOTIFICATIONS)
