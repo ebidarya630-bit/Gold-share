@@ -24,6 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val CHANNEL_ID = "gold_drop_presence"
 private const val NOTIFICATION_ID = 4601
+private const val TOUCH_NOTIFICATION_ID = 4602
+private const val TOUCH_CHANNEL_ID = "gold_drop_touch_events"
 private const val SERVICE_ID = "com.golddrop.app.nearby.v1"
 private const val MAX_RECEIVE_BYTES = 250L * 1024L * 1024L
 
@@ -52,10 +54,20 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
             pendingEndpointId = endpointId
             val direction = if (endpointId == outgoingEndpointId) "Confirm your connection to" else "Connection request from"
-            updateNotification(
-                "$direction ${info.endpointName}. Compare security code ${info.authenticationDigits} on both phones before accepting.",
-                listOf("Accept" to ACTION_ACCEPT, "Decline" to ACTION_DECLINE)
-            )
+            if (touchMode && SystemClock.elapsedRealtime() - lastImpactAt < TOUCH_WINDOW_MS) {
+                client.acceptConnection(endpointId, payloadCallback)
+                    .addOnSuccessListener {
+                        updateNotification(localized("Touch confirmed · securely connected to " + info.endpointName, "تماس تأیید شد · اتصال امن به " + info.endpointName))
+                    }
+                    .addOnFailureListener {
+                        updateNotification("Could not accept touch connection: " + (it.localizedMessage ?: "unknown error"))
+                    }
+            } else {
+                updateNotification(
+                    "$direction ${info.endpointName}. Compare security code ${info.authenticationDigits} on both phones before accepting.",
+                    listOf("Accept" to ACTION_ACCEPT, "Decline" to ACTION_DECLINE)
+                )
+            }
         }
 
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
@@ -63,6 +75,7 @@ class GoldDropPresenceService : Service(), SensorEventListener {
                 pendingEndpointId = null
                 outgoingEndpointId = null
                 updateNotification("Connected securely. Waiting for a shared file.")
+                if (touchMode) showTouchConnectedNotification()
             } else {
                 pendingEndpointId = null
                 outgoingEndpointId = null
@@ -418,7 +431,29 @@ class GoldDropPresenceService : Service(), SensorEventListener {
             val channel = NotificationChannel(CHANNEL_ID, "GOLD DROP background connection", NotificationManager.IMPORTANCE_LOW)
             channel.description = "Shows nearby connection requests and file transfer progress."
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            val touchChannel = NotificationChannel(TOUCH_CHANNEL_ID, "GOLD DROP connection events", NotificationManager.IMPORTANCE_HIGH)
+            touchChannel.description = "Shows a heads-up alert when a touch connection is established."
+            getSystemService(NotificationManager::class.java).createNotificationChannel(touchChannel)
         }
+    }
+
+    private fun showTouchConnectedNotification() {
+        val openAnimation = PendingIntent.getActivity(
+            this,
+            4602,
+            Intent(this, GoldDropTouchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, TOUCH_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle("GOLD DROP · Connected")
+            .setContentText("Tap to view the connection animation.")
+            .setContentIntent(openAnimation)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(TOUCH_NOTIFICATION_ID, notification)
     }
 
     private fun actionIntent(action: String, requestCode: Int): PendingIntent {
