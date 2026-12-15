@@ -67,7 +67,9 @@ class GoldDropTileService : TileService() {
             prefs.getBoolean("touch_mode", false)
         qsTile?.state = if (enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         qsTile?.label = "GOLD DROP"
-        qsTile?.subtitle = if (enabled) "Touch mode on" else "Touch mode off"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            qsTile?.subtitle = if (enabled) "Touch mode on" else "Touch mode off"
+        }
         qsTile?.updateTile()
     }
 }
