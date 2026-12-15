@@ -588,6 +588,13 @@ private class GoldDropNearbyManager(private val context: Context) {
         override fun onDisconnected(endpointId: String) {
             connected.remove(endpointId)
             endpointNames.remove(endpointId)
+            synchronized(outgoingQueue) {
+                val retained = outgoingQueue.filterNot { it.endpointId == endpointId }
+                outgoingQueue.clear()
+                retained.forEach { outgoingQueue.addLast(it) }
+                if (outgoingQueue.isEmpty()) queueRunning = false
+            }
+            outgoingNames.keys.toList().forEach { finishOutgoing(it, false) }
             listener?.onDisconnected(endpointId)
         }
     }
@@ -710,13 +717,14 @@ private class GoldDropNearbyManager(private val context: Context) {
     }
 
     fun disconnect() {
-        synchronized(outgoingQueue) { outgoingQueue.clear(); queueRunning = false }
+        cancelTransfers()
         connected.toList().forEach { client.disconnectFromEndpoint(it) }
         connected.clear()
         listener?.onStatus("Disconnected.")
     }
 
     fun stop() {
+        activePayloadIds.toList().forEach { id -> runCatching { client.cancelPayload(id) } }
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
