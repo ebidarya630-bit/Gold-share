@@ -20,6 +20,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -531,7 +533,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
 
     val scale by animateFloatAsState(if (fileReadyAnimation) 0.82f else 1f, label = "file-present")
     MaterialTheme(colorScheme = darkColorScheme(primary = handGold, background = handBg, surface = handPanel, onSurface = Color.White)) {
-        Column(Modifier.fillMaxSize().background(handBg).padding(18.dp)) {
+        Column(Modifier.fillMaxSize().background(handBg).verticalScroll(rememberScrollState()).padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("GOLD SHARE", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineMedium)
@@ -635,7 +637,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(22.dp)).background(handPanel), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(22.dp)).background(handPanel), contentAlignment = Alignment.Center) {
                 if (cameraGranted && modelReady && cameraSessionActive) {
                     AndroidView(factory = { cameraPreview }, modifier = Modifier.fillMaxSize())
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .65f)).padding(12.dp)) {
