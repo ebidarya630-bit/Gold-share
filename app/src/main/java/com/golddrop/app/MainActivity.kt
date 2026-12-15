@@ -225,7 +225,7 @@ class MainActivity : ComponentActivity() {
                         onXiaomi = { openXiaomiAutostart() },
                         onAppSettings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
                         onRefresh = { refreshKey++; statusText = "Device permissions and battery status refreshed." },
-                        onOpenTransfer = { startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) }
+                        onOpenTransfer = { startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_STOP)); startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) }
                     )
                     AnimatedVisibility(visible = showIntro) {
                         BootIntro(accent = accent, background = bg, customMedia = bootVideoUri)
