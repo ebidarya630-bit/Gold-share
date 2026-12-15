@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
                         onSelectTheme = { saveTheme(it) },
                         waveStyle = waveStyle, onSelectWaveStyle = { waveStyle = it; prefs.edit().putString("wave_style", it).apply() },
                         bootVideoSelected = bootVideoUri != null,
-                        onChooseBootVideo = { bootVideoPicker.launch(arrayOf("video/*", "image/*")) },
+                        onChooseBootVideo = { bootVideoPicker.launch(arrayOf("video/*")) },
                         onResetBootVideo = { bootVideoUri = null; prefs.edit().remove("boot_video_uri").apply() },
                         onCustomAccent = { saveTheme("Custom", it) },
                         onCustomBackground = { saveTheme("Custom", bgInt = it) },
@@ -349,9 +349,9 @@ private fun MainScreen(
         SurfaceCard(surface) {
             Text(if (bootVideoSelected) "A gallery animation is selected." else "Using the built-in GOLD DROP light-wave animation.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
-            Button(onClick = onChooseBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Choose video or image from gallery") }
+            Button(onClick = onChooseBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Choose boot video from gallery") }
             if (bootVideoSelected) OutlinedButton(onClick = onResetBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Use default boot animation") }
-            Text("Choose a short video or image. Videos play muted; the selection stays on this device. Some cloud-only gallery items may not remain available offline.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text("Choose a short video. It plays muted during startup and the selection is saved on this device. Some cloud-only items may not remain available offline.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
         SectionTitle("Device activation", "A guided setup, with you in control.", accent)
@@ -380,7 +380,7 @@ private fun MainScreen(
             Button(onClick = onBackgroundAdvertise, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Stay discoverable in background") }
             OutlinedButton(onClick = onBackgroundDiscover, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Search in background") }
             OutlinedButton(onClick = onStopBackground, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Stop background connection") }
-            Text("A connection request currently asks you to open GOLD DROP to review it. Background file receiving and accepting requests without opening the app will be a later step.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text("When a request arrives, accept or decline it from the notification. After acceptance, incoming files can be received while the app screen is closed. Sending a file still requires selecting it in GOLD DROP first.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
         SectionTitle("Privacy & special access", "Only enable what a feature genuinely needs.", accent)
         SurfaceCard(surface) {
