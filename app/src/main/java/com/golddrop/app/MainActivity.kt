@@ -325,8 +325,8 @@ private fun MainScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("GOLD SHARE", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
-                Text("A GOLD DRAGON BRAND", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-                Text("A little closer. A lot more connected.", color = muted, style = MaterialTheme.typography.bodySmall)
+                Text(if (fa) "از خانواده گولد دراگون" else "A GOLD DRAGON BRAND", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text(if (fa) "نزدیک‌تر، متصل‌تر." else "A little closer. A lot more connected.", color = muted, style = MaterialTheme.typography.bodySmall)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Image(painter = painterResource(R.drawable.gold_share_logo), contentDescription = "GOLD SHARE app logo", modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, accent.copy(alpha = .55f), RoundedCornerShape(16.dp)))
@@ -340,10 +340,10 @@ private fun MainScreen(
                 .border(1.dp, accent.copy(alpha = .22f), RoundedCornerShape(28.dp)).padding(20.dp)
         ) {
             Column {
-                Text("YOUR WORLD. YOUR COLORS.", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                Text(if (fa) "دنیای تو، رنگ‌های تو" else "YOUR WORLD. YOUR COLORS.", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
                 Spacer(Modifier.height(8.dp))
-                Text("Share in a touch.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Discover nearby phones, connect securely, then send or receive files.", color = muted, style = MaterialTheme.typography.bodyMedium)
+                Text(if (fa) "با یک لمس، اشتراک‌گذاری کن." else "Share in a touch.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(if (fa) "گوشی‌های نزدیک را پیدا کن، امن متصل شو و فایل بفرست یا دریافت کن." else "Discover nearby phones, connect securely, then send or receive files.", color = muted, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MiniPill(if (fa) "گلد دراپ" else "GOLD DROP", accent)
@@ -354,11 +354,11 @@ private fun MainScreen(
 
         SectionTitle(if (fa) "ظاهر برنامه" else "Appearance", if (fa) "ظاهر GOLD SHARE را شخصی‌سازی کنید." else "Make GOLD SHARE yours.", accent)
         SurfaceCard(surface) {
-            Text("Selected look", color = muted, style = MaterialTheme.typography.labelMedium)
+            Text(if (fa) "پوسته انتخاب‌شده" else "Selected look", color = muted, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.height(4.dp))
             Text(themeName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(14.dp))
-            Text("SPECIAL THEMES", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Text(if (fa) "پوسته‌های ویژه" else "SPECIAL THEMES", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
             Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(shareThemes) { item ->
@@ -374,17 +374,17 @@ private fun MainScreen(
             }
             Spacer(Modifier.height(14.dp))
             OutlinedButton(onClick = onToggleCustom, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) {
-                Text(if (showCustom) "Close custom colors" else "Create my own color")
+                Text(if (fa) (if (showCustom) "بستن رنگ‌های سفارشی" else "ساخت رنگ دلخواه") else (if (showCustom) "Close custom colors" else "Create my own color"))
             }
             AnimatedVisibility(showCustom) {
                 Column {
                     Spacer(Modifier.height(12.dp))
-                    Text("Accent", color = muted, style = MaterialTheme.typography.labelMedium)
+                    Text(if (fa) "رنگ تأکیدی" else "Accent", color = muted, style = MaterialTheme.typography.labelMedium)
                     ColorSwatches(onCustomAccent)
                     Spacer(Modifier.height(10.dp))
-                    Text("Background", color = muted, style = MaterialTheme.typography.labelMedium)
+                    Text(if (fa) "پس‌زمینه" else "Background", color = muted, style = MaterialTheme.typography.labelMedium)
                     ColorSwatches(onCustomBackground, backgrounds = true)
-                    Text("Your selection is saved automatically on this device.", color = muted, style = MaterialTheme.typography.bodySmall)
+                    Text(if (fa) "انتخاب شما به‌صورت خودکار در این دستگاه ذخیره می‌شود." else "Your selection is saved automatically on this device.", color = muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -416,14 +416,14 @@ private fun MainScreen(
                 }
                 Spacer(Modifier.height(6.dp))
             }
-            Text("Your choice is saved on this phone and used in the connection screen.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (fa) "انتخاب شما ذخیره می‌شود و در صفحه اتصال استفاده خواهد شد." else "Your choice is saved on this phone and used in the connection screen.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
         SectionTitle(if (fa) "انیمیشن شروع" else "Boot animation", if (fa) "انیمیشن هنگام باز شدن برنامه را شخصی‌سازی کنید." else "Personalize the animation shown when GOLD SHARE opens.", accent)
         SurfaceCard(surface) {
-            Text(if (bootVideoSelected) "A gallery animation is selected." else "Using the built-in GOLD SHARE light-wave animation.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (fa) (if (bootVideoSelected) "یک انیمیشن از گالری انتخاب شده است." else "از انیمیشن موج نور پیش‌فرض GOLD SHARE استفاده می‌شود.") else (if (bootVideoSelected) "A gallery animation is selected." else "Using the built-in GOLD SHARE light-wave animation."), color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
-            Button(onClick = onChooseBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Choose boot video from gallery") }
-            if (bootVideoSelected) OutlinedButton(onClick = onResetBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Use default boot animation") }
+            Button(onClick = onChooseBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text(if (fa) "انتخاب ویدئو از گالری" else "Choose boot video from gallery") }
+            if (bootVideoSelected) OutlinedButton(onClick = onResetBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text(if (fa) "بازگشت به انیمیشن پیش‌فرض" else "Use default boot animation") }
             Text("Choose a short video. It plays muted during startup and the selection is saved on this device. Some cloud-only items may not remain available offline.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
@@ -473,23 +473,23 @@ private fun MainScreen(
             Spacer(Modifier.height(10.dp))
             StatusRow(if (fa) "نمایش روی برنامه‌های دیگر" else "Display over other apps", if (fa) "برای انتقال فایل نزدیک لازم نیست" else "Not required for nearby file transfer", true, accent, fa)
             Spacer(Modifier.height(10.dp))
-            Text("GOLD SHARE does not ask for Accessibility or overlay access. Android permission prompts, camera access, notifications and battery settings remain under your control.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (fa) "GOLD SHARE به دسترسی دسترس‌پذیری یا نمایش روی برنامه‌ها نیاز ندارد. مجوزها، دوربین، اعلان‌ها و تنظیمات باتری در کنترل شما هستند." else "GOLD SHARE does not ask for Accessibility or overlay access. Android permission prompts, camera access, notifications and battery settings remain under your control.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
         SectionTitle(if (fa) "شیائومی / هایپر‌اواس" else "Xiaomi / HyperOS", if (fa) "تنظیمات تکمیلی برای پایداری بیشتر در پس‌زمینه." else "Extra steps for better background reliability.", accent)
         SurfaceCard(surface) {
-            Text("On Xiaomi phones, battery and auto-start controls may be managed separately by HyperOS. These settings vary by device and software version.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (fa) "در گوشی‌های شیائومی، تنظیمات باتری و شروع خودکار ممکن است جداگانه توسط هایپر‌اواس مدیریت شوند." else "On Xiaomi phones, battery and auto-start controls may be managed separately by HyperOS. These settings vary by device and software version.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onXiaomi, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open Xiaomi auto-start settings") }
-            OutlinedButton(onClick = onBattery, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open Android battery settings") }
-            OutlinedButton(onClick = onAppSettings, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open GOLD SHARE app settings") }
+            OutlinedButton(onClick = onXiaomi, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text(if (fa) "تنظیمات شروع خودکار شیائومی" else "Open Xiaomi auto-start settings") }
+            OutlinedButton(onClick = onBattery, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text(if (fa) "تنظیمات باتری اندروید" else "Open Android battery settings") }
+            OutlinedButton(onClick = onAppSettings, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text(if (fa) "تنظیمات برنامه GOLD SHARE" else "Open GOLD SHARE app settings") }
         }
 
         SectionTitle(if (fa) "اتصال واقعی به دستگاه نزدیک" else "Real nearby connection", if (fa) "یک دستگاه GOLD SHARE دیگر پیدا کنید و فایل بفرستید." else "Discover another GOLD SHARE device and transfer files.", accent)
         SurfaceCard(surface) {
-            Text("Connect two Android phones using encrypted peer-to-peer transport. Both users must approve the connection.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (fa) "دو گوشی اندرویدی را با ارتباط مستقیم و رمزگذاری‌شده متصل کنید. هر دو کاربر باید اتصال را تأیید کنند." else "Connect two Android phones using encrypted peer-to-peer transport. Both users must approve the connection.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onOpenTransfer, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Open GOLD SHARE connection", fontWeight = FontWeight.Bold) }
+            Button(onClick = onOpenTransfer, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text(if (fa) "باز کردن صفحه اتصال GOLD SHARE" else "Open GOLD SHARE connection", fontWeight = FontWeight.Bold) }
         }
 
         SectionTitle(if (fa) "روش‌های اشتراک‌گذاری" else "Sharing modes", if (fa) "هر قابلیت فقط دسترسی موردنیاز خودش را درخواست می‌کند." else "Each mode asks only for what it needs.", accent)
@@ -509,7 +509,7 @@ private fun MainScreen(
             Text("GOLD SHARE is part of the GOLD DRAGON brand family.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
-        Text("Android always keeps final control of permissions and background limits. Activation prepares the device; it cannot guarantee permanent background discovery on every phone.", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp, bottom = 28.dp))
+        Text(if (fa) "کنترل نهایی مجوزها و محدودیت‌های پس‌زمینه همیشه در اختیار اندروید است. فعال‌سازی، دستگاه را آماده می‌کند اما پایداری دائمی در همه گوشی‌ها تضمین‌شدنی نیست." else "Android always keeps final control of permissions and background limits. Activation prepares the device; it cannot guarantee permanent background discovery on every phone.", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp, bottom = 28.dp))
     }
 }
 
