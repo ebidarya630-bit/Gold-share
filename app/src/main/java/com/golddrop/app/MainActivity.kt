@@ -20,6 +20,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -37,6 +38,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.sin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -305,13 +309,51 @@ private fun MainScreen(
 @Composable
 private fun BootIntro(accent: Color, background: Color) {
     val transition = rememberInfiniteTransition(label = "boot")
-    val wave by transition.animateFloat(initialValue = 0.15f, targetValue = 1f, animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "wave")
-    val pulse by transition.animateFloat(initialValue = .72f, targetValue = 1.08f, animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse), label = "pulse")
+    val travel by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "bootWaveTravel"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = .72f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
+        label = "bootPulse"
+    )
     Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val headY = travel * size.height
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(accent.copy(alpha = .24f), Color.Transparent),
+                    startY = 0f,
+                    endY = size.height * .72f
+                ),
+                size = size
+            )
+            for (layer in 0..3) {
+                val y = headY - layer * 24.dp.toPx()
+                if (y >= 0f) {
+                    val path = Path().apply {
+                        moveTo(0f, y)
+                        val segments = 64
+                        for (i in 0..segments) {
+                            val x = size.width * i / segments
+                            val ripple = sin(i.toFloat() / segments * Math.PI * 3.0 + layer * .65).toFloat()
+                            lineTo(x, y + ripple * (7.dp.toPx() + layer * 2.dp.toPx()))
+                        }
+                    }
+                    drawPath(path, accent.copy(alpha = .10f), style = Stroke(width = 18.dp.toPx()))
+                    drawPath(path, accent.copy(alpha = .68f), style = Stroke(width = 2.dp.toPx()))
+                }
+            }
+            drawCircle(accent.copy(alpha = .9f), radius = 4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(size.width / 2f, headY.coerceIn(2.dp.toPx(), size.height - 2.dp.toPx())))
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(128.dp), contentAlignment = Alignment.Center) {
                 repeat(3) { index ->
-                    Box(Modifier.size((70 + index * 25).dp).alpha((.24f + wave * .22f) / (index + 1)).border(1.5.dp, accent, CircleShape))
+                    Box(Modifier.size((70 + index * 25).dp).alpha((.24f + pulse * .16f) / (index + 1)).border(1.5.dp, accent, CircleShape))
                 }
                 Box(Modifier.size((38 * pulse).dp).clip(CircleShape).background(Brush.radialGradient(listOf(accent, accent.copy(alpha = .15f)))))
                 Text("✦", color = background, style = MaterialTheme.typography.headlineMedium)
