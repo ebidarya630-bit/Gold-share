@@ -1,0 +1,563 @@
+package com.golddrop.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.google.android.gms.nearby.Nearby
+import com.google.android.gms.nearby.connection.*
+import com.google.mediapipe.framework.image.MediaImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.gesturerecognizer.GestureRecognizer
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+private const val GOLD_HAND_SERVICE_ID = "com.golddrop.app.goldhand.v1"
+private const val HAND_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task"
+private const val HAND_MAX_FILE_BYTES = 250L * 1024L * 1024L
+private val handGold = Color(0xFFFFC45B)
+private val handBg = Color(0xFF08090C)
+private val handPanel = Color(0xFF17191F)
+
+private data class HandPeer(val id: String, val name: String)
+private data class HandReceivedFile(val file: File, val mime: String)
+
+class GoldHandActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val incoming = readSharedUris(intent)
+        setContent {
+            GoldHandScreen(
+                initialUris = incoming,
+                onFinish = { finish() }
+            )
+        }
+    }
+
+    private fun readSharedUris(intent: Intent?): List<Uri> {
+        if (intent == null) return emptyList()
+        return when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(
+                if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+            )
+            Intent.ACTION_SEND_MULTIPLE -> {
+                if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+                else @Suppress("DEPRECATION") (intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty())
+            }
+            else -> emptyList()
+        }
+    }
+}
+
+@Composable
+private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
+    val context = LocalContext.current
+    val activity = context as ComponentActivity
+    val client = remember { Nearby.getConnectionsClient(context) }
+    val executor = remember { Executors.newSingleThreadExecutor() }
+    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    val selectedUris = remember { mutableStateListOf<Uri>().apply { addAll(initialUris) } }
+    val peers = remember { mutableStateListOf<HandPeer>() }
+    val received = remember { mutableStateListOf<HandReceivedFile>() }
+    var status by remember { mutableStateOf("Choose a file or share one here from Gallery, Photos, Files or another app.") }
+    var role by remember { mutableStateOf("NONE") }
+    var connectedId by remember { mutableStateOf<String?>(null) }
+    var pendingId by remember { mutableStateOf<String?>(null) }
+    var pendingName by remember { mutableStateOf("") }
+    var authDigits by remember { mutableStateOf("") }
+    var modelReady by remember { mutableStateOf(false) }
+    var modelLoading by remember { mutableStateOf(true) }
+    var modelError by remember { mutableStateOf("") }
+    var cameraGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    var nearbyGranted by remember { mutableStateOf(false) }
+    var remoteReady by remember { mutableStateOf(false) }
+    var localGesture by remember { mutableStateOf("No hand detected") }
+    var fileReadyAnimation by remember { mutableStateOf(false) }
+    var transferMessage by remember { mutableStateOf("") }
+    var recognizer by remember { mutableStateOf<GestureRecognizer?>(null) }
+    val outgoing = remember { ConcurrentHashMap<Long, android.os.ParcelFileDescriptor>() }
+    val incomingNames = remember { ConcurrentHashMap<Long, Pair<String, String>>() }
+    val incomingPayloads = remember { ConcurrentHashMap<Long, Payload>() }
+    val completedPayloads = remember { ConcurrentHashMap.newKeySet<Long>() }
+    var pendingSave by remember { mutableStateOf<HandReceivedFile?>(null) }
+
+    val nearbyPermissions = remember {
+        buildList {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_ADVERTISE)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+            } else {
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (android.os.Build.VERSION.SDK_INT >= 29) add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        nearbyGranted = nearbyPermissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+        cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        status = if (result.values.all { it }) "Permissions ready. Choose your GOLD HAND role." else "Some permissions were declined. Enable them in Android settings to continue."
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri -> runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+            selectedUris.clear()
+            selectedUris.addAll(uris)
+            status = "${uris.size} file(s) selected. Prepare to send."
+        }
+    }
+    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val item = pendingSave
+        if (uri != null && item != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out -> item.file.inputStream().use { it.copyTo(out) } }
+                    ?: error("Cannot open destination")
+                status = "Saved ${item.file.name} to your selected location."
+            }.onFailure { status = "Save failed: ${it.localizedMessage}" }
+        }
+        pendingSave = null
+    }
+
+    fun requestPermissions() {
+        val missing = nearbyPermissions.filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED } +
+            listOf(Manifest.permission.CAMERA).filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            nearbyGranted = true
+            cameraGranted = true
+        } else permissionLauncher.launch(missing.distinct().toTypedArray())
+    }
+
+    fun stopNearby() {
+        client.stopAdvertising()
+        client.stopDiscovery()
+        client.stopAllEndpoints()
+        connectedId = null
+        pendingId = null
+        peers.clear()
+        role = "NONE"
+        remoteReady = false
+        fileReadyAnimation = false
+        status = "GOLD HAND session ended."
+    }
+
+    fun finishIncoming(id: Long) {
+        val payload = incomingPayloads[id] ?: return
+        val metadata = incomingNames[id] ?: return
+        if (id !in completedPayloads) return
+        val uri = payload.asFile()?.asUri() ?: return
+        val safeName = metadata.first.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "shared_file" }
+        var target: File? = null
+        try {
+            val source = context.contentResolver.openInputStream(uri) ?: error("Incoming file is unavailable")
+            val folder = File(context.getExternalFilesDir(null), "GoldHandReceived").apply { mkdirs() }
+            var destination = File(folder, safeName)
+            var suffix = 1
+            while (destination.exists()) {
+                val base = safeName.substringBeforeLast('.', safeName)
+                val ext = safeName.substringAfterLast('.', "")
+                destination = File(folder, if (ext.isBlank()) "$base ($suffix)" else "$base ($suffix).$ext")
+                suffix++
+            }
+            target = destination
+            source.use { input ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= HAND_MAX_FILE_BYTES) { "File exceeds the 250 MB GOLD HAND limit" }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            context.contentResolver.delete(uri, null, null)
+            received.add(0, HandReceivedFile(destination, metadata.second))
+            status = "Received: ${destination.name}. Choose Open, Save or Share."
+            incomingPayloads.remove(id)
+            incomingNames.remove(id)
+            completedPayloads.remove(id)
+        } catch (error: Exception) {
+            target?.delete()
+            status = "Could not store received file: ${error.localizedMessage ?: "unknown error"}"
+        }
+    }
+
+    val payloadCallback = remember {
+        object : PayloadCallback() {
+            override fun onPayloadReceived(endpointId: String, payload: Payload) {
+                when (payload.type) {
+                    Payload.Type.BYTES -> {
+                        val parts = String(payload.asBytes() ?: return, Charsets.UTF_8).split("|", limit = 4)
+                        if (parts.size == 4 && parts[0] == "GHFILE") {
+                            val id = parts[1].toLongOrNull() ?: return
+                            incomingNames[id] = parts[2] to parts[3]
+                            finishIncoming(id)
+                        } else if (parts.size >= 2 && parts[0] == "GH") {
+                            when (parts[1]) {
+                                "READY" -> { remoteReady = true; status = "The other phone is ready. Open your hand to receive the shared item." }
+                                "RELEASE" -> {
+                                    if (role == "SEND" && connectedId == endpointId) {
+                                        status = "Open-hand gesture confirmed. Sending selected files…"
+                                        selectedUris.toList().forEach { uri ->
+                                            try {
+                                                val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("File unavailable")
+                                                val name = queryDisplayName(context, uri)
+                                                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                                                val payload = Payload.fromFile(pfd)
+                                                outgoing[payload.id] = pfd
+                                                val metadata = Payload.fromBytes("GHFILE|${payload.id}|$name|$mime".toByteArray(Charsets.UTF_8))
+                                                client.sendPayload(endpointId, metadata)
+                                                client.sendPayload(endpointId, payload)
+                                            } catch (error: Exception) {
+                                                status = "Could not send selected file: ${error.localizedMessage}"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Payload.Type.FILE -> incomingPayloads[payload.id] = payload
+                    else -> Unit
+                }
+            }
+
+            override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+                when (update.status) {
+                    PayloadTransferUpdate.Status.IN_PROGRESS -> transferMessage = "Transferring · ${update.bytesTransferred} / ${update.totalBytes} bytes"
+                    PayloadTransferUpdate.Status.SUCCESS -> {
+                        outgoing.remove(update.payloadId)?.close()
+                        if (incomingPayloads.containsKey(update.payloadId)) {
+                            completedPayloads.add(update.payloadId)
+                            finishIncoming(update.payloadId)
+                        } else transferMessage = "Sent successfully."
+                    }
+                    PayloadTransferUpdate.Status.FAILURE, PayloadTransferUpdate.Status.CANCELED -> {
+                        outgoing.remove(update.payloadId)?.close()
+                        transferMessage = "Transfer failed or was canceled."
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    val lifecycleCallback = remember {
+        object : ConnectionLifecycleCallback() {
+            override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
+                pendingId = endpointId
+                pendingName = info.endpointName
+                authDigits = info.authenticationDigits
+                status = "Compare the security code on both phones before accepting."
+            }
+            override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
+                if (result.status.isSuccess) {
+                    connectedId = endpointId
+                    pendingId = null
+                    status = "GOLD HAND connected securely to ${pendingName.ifBlank { "nearby device" }}."
+                } else {
+                    pendingId = null
+                    status = "Connection was not completed."
+                }
+            }
+            override fun onDisconnected(endpointId: String) {
+                if (connectedId == endpointId) connectedId = null
+                remoteReady = false
+                status = "The other device disconnected."
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        modelLoading = true
+        try {
+            val model = File(context.filesDir, "gold_hand_gesture_recognizer.task")
+            if (!model.exists() || model.length() < 1_000_000L) {
+                val connection = (URL(HAND_MODEL_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    requestMethod = "GET"
+                }
+                connection.inputStream.use { input -> model.outputStream().use { output -> input.copyTo(output) } }
+                connection.disconnect()
+            }
+            val bytes = model.readBytes()
+            val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); rewind() }
+            val base = BaseOptions.builder().setModelAssetBuffer(buffer).build()
+            val options = GestureRecognizer.GestureRecognizerOptions.builder()
+                .setBaseOptions(base)
+                .setRunningMode(RunningMode.VIDEO)
+                .setNumHands(1)
+                .build()
+            recognizer = GestureRecognizer.createFromOptions(context, options)
+            modelReady = true
+            modelError = ""
+        } catch (error: Exception) {
+            modelError = error.localizedMessage ?: "Could not load hand-recognition model."
+        } finally {
+            modelLoading = false
+        }
+    }
+
+    LaunchedEffect(recognizer) {
+        // Camera analysis runs in the dedicated executor below; this effect only owns recognizer lifecycle.
+    }
+
+    val cameraPreview = remember {
+        PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+    }
+    DisposableEffect(cameraGranted, modelReady, recognizer) {
+        if (cameraGranted && modelReady && recognizer != null) {
+            val providerFuture = ProcessCameraProvider.getInstance(context)
+            val listener = Runnable {
+                try {
+                    val provider = providerFuture.get()
+                    val preview = Preview.Builder().build().also { it.surfaceProvider = cameraPreview.surfaceProvider }
+                    val analysis = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                    var lastGesture = ""
+                    var streak = 0
+                    var lastEvent = 0L
+                    analysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                        try {
+                            val mediaImage = imageProxy.image ?: return@setAnalyzer
+                            val mpImage = MediaImageBuilder(mediaImage).build()
+                            val timestamp = imageProxy.imageInfo.timestamp / 1_000_000L
+                            val processing = ImageProcessingOptions.builder().setRotationDegrees(imageProxy.imageInfo.rotationDegrees).build()
+                            val result = recognizer!!.recognizeForVideo(mpImage, timestamp, processing)
+                            mpImage.close()
+                            val category = result.gestures().firstOrNull()?.firstOrNull()
+                            val gesture = if (category != null && category.score() >= 0.65f) category.categoryName() else ""
+                            if (gesture == lastGesture && gesture.isNotBlank()) streak++ else { lastGesture = gesture; streak = 1 }
+                            if (streak >= 3 && System.currentTimeMillis() - lastEvent > 1800) {
+                                lastEvent = System.currentTimeMillis()
+                                activity.runOnUiThread {
+                                    localGesture = if (gesture == "Closed_Fist") "FIST · READY" else if (gesture == "Open_Palm") "OPEN PALM · RELEASE" else gesture.replace('_', ' ')
+                                    if (gesture == "Closed_Fist" && role == "SEND" && connectedId != null && !fileReadyAnimation) {
+                                        fileReadyAnimation = true
+                                        status = "Fist detected. File is presented and waiting for the receiver's open hand."
+                                        client.sendPayload(connectedId!!, Payload.fromBytes("GH|READY".toByteArray()))
+                                    }
+                                    if (gesture == "Open_Palm" && role == "RECEIVE" && connectedId != null && remoteReady) {
+                                        remoteReady = false
+                                        status = "Open palm detected. Confirming the handoff…"
+                                        client.sendPayload(connectedId!!, Payload.fromBytes("GH|RELEASE".toByteArray()))
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {
+                            // Drop an invalid camera frame; the next frame is analyzed.
+                        } finally {
+                            imageProxy.close()
+                        }
+                    }
+                    provider.unbindAll()
+                    provider.bindToLifecycle(activity, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
+                } catch (error: Exception) {
+                    status = "Could not start camera: ${error.localizedMessage}"
+                }
+            }
+            providerFuture.addListener(listener, ContextCompat.getMainExecutor(context))
+            onDispose {
+                runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+                cameraExecutor.shutdown()
+            }
+        } else onDispose { }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            client.stopAdvertising()
+            client.stopDiscovery()
+            client.stopAllEndpoints()
+            outgoing.values.forEach { runCatching { it.close() } }
+            recognizer?.close()
+            executor.shutdown()
+        }
+    }
+
+    val scale by animateFloatAsState(if (fileReadyAnimation) 0.82f else 1f, label = "file-present")
+    MaterialTheme(colorScheme = darkColorScheme(primary = handGold, background = handBg, surface = handPanel, onSurface = Color.White)) {
+        Column(Modifier.fillMaxSize().background(handBg).padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("GOLD SHARE", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineMedium)
+                    Text("GOLD HAND  ·  GESTURE TRANSFER", color = handGold, letterSpacing = 1.5.sp, style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(onClick = onFinish) { Text("Close", color = handGold) }
+            }
+            Spacer(Modifier.height(12.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = handPanel), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(status, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                    if (modelLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = handGold)
+                    if (modelReady) Text("Hand recognition ready · model stored on this device", color = Color(0xFF62D6A0), style = MaterialTheme.typography.labelSmall)
+                    if (modelError.isNotBlank()) Text("Gesture model unavailable: $modelError. Connect to the internet once and retry.", color = Color(0xFFFF9B87), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { requestPermissions() }, modifier = Modifier.weight(1f)) { Text("Grant access") }
+                        OutlinedButton(onClick = { requestPermissions() }, modifier = Modifier.weight(1f)) { Text("Check again") }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    role = "SEND"
+                    remoteReady = false
+                    fileReadyAnimation = false
+                    if (selectedUris.isEmpty()) status = "Choose a file first, then prepare to send."
+                    else if (!cameraGranted || !nearbyGranted) { requestPermissions(); status = "Grant camera and nearby permissions first." }
+                    else client.startAdvertising(android.os.Build.MODEL ?: "GOLD SHARE", GOLD_HAND_SERVICE_ID, lifecycleCallback,
+                        AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
+                        .addOnSuccessListener { status = "Ready to send. Keep this phone visible and close to the receiver." }
+                        .addOnFailureListener { status = "Could not advertise: ${it.localizedMessage}" }
+                }, modifier = Modifier.weight(1f)) { Text("Prepare to send") }
+                OutlinedButton(onClick = {
+                    role = "RECEIVE"
+                    remoteReady = false
+                    if (!cameraGranted || !nearbyGranted) { requestPermissions(); status = "Grant camera and nearby permissions first." }
+                    else client.startDiscovery(GOLD_HAND_SERVICE_ID, object : EndpointDiscoveryCallback() {
+                        override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
+                            if (peers.none { it.id == endpointId }) peers.add(HandPeer(endpointId, info.endpointName))
+                        }
+                        override fun onEndpointLost(endpointId: String) { peers.removeAll { it.id == endpointId } }
+                    }, DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
+                        .addOnSuccessListener { status = "Ready to receive. Find the sending phone below." }
+                        .addOnFailureListener { status = "Could not search: ${it.localizedMessage}" }
+                }, modifier = Modifier.weight(1f)) { Text("Ready to receive") }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text("Choose files") }
+                OutlinedButton(onClick = { stopNearby() }, modifier = Modifier.weight(1f)) { Text("Stop session") }
+            }
+            if (selectedUris.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Card(Modifier.fillMaxWidth().scale(scale), colors = CardDefaults.cardColors(containerColor = Color(0xFF292116)), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(if (fileReadyAnimation) "FILE PRESENTED · WAITING FOR OPEN HAND" else "READY TO SHARE", color = handGold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        selectedUris.forEach { uri -> Text(queryDisplayName(context, uri), color = Color.White, maxLines = 1, style = MaterialTheme.typography.bodySmall) }
+                        if (fileReadyAnimation) Text("The file card moves back as the handoff is prepared.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (pendingId != null) {
+                Spacer(Modifier.height(10.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292116))) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Pair with $pendingName", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Compare code: $authDigits", color = handGold, style = MaterialTheme.typography.titleLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { client.acceptConnection(pendingId!!, payloadCallback); pendingId = null }, modifier = Modifier.weight(1f)) { Text("Accept") }
+                            OutlinedButton(onClick = { client.rejectConnection(pendingId!!); pendingId = null }, modifier = Modifier.weight(1f)) { Text("Decline") }
+                        }
+                    }
+                }
+            }
+            if (peers.isNotEmpty()) {
+                Text("NEARBY GOLD HAND DEVICES", color = handGold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                peers.forEach { peer ->
+                    TextButton(onClick = {
+                        client.requestConnection(android.os.Build.MODEL ?: "GOLD SHARE", peer.id, lifecycleCallback)
+                            .addOnFailureListener { status = "Connection request failed: ${it.localizedMessage}" }
+                    }) { Text("Connect to ${peer.name}", color = Color.White) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(22.dp)).background(handPanel), contentAlignment = Alignment.Center) {
+                if (cameraGranted && modelReady) {
+                    AndroidView(factory = { cameraPreview }, modifier = Modifier.fillMaxSize())
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .65f)).padding(12.dp)) {
+                        Text("LIVE HAND DETECTION", color = handGold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                        Text(localGesture, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (role == "SEND") "Make a fist to present the selected file." else if (role == "RECEIVE") "Open your palm after the sender is ready." else "Choose Send or Receive to activate the gesture.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("✋", fontSize = 58.sp, color = handGold)
+                    Text(if (modelLoading) "Preparing gesture recognition…" else "Camera preview appears here", color = Color.LightGray)
+                }
+            }
+            if (transferMessage.isNotBlank()) Text(transferMessage, color = handGold, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            if (received.isNotEmpty()) {
+                Text("RECEIVED ITEMS", color = handGold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                LazyColumn(Modifier.heightIn(max = 170.dp)) {
+                    items(received) { item ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.file.name, color = Color.White, maxLines = 1)
+                                Text("${item.file.length() / 1024} KB", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(onClick = {
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", item.file)
+                                val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, item.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                runCatching { context.startActivity(view) }.onFailure { status = "No app can open this file type." }
+                            }) { Text("Open", color = handGold) }
+                            TextButton(onClick = { pendingSave = item; savePicker.launch(item.file.name) }) { Text("Save", color = handGold) }
+                            TextButton(onClick = {
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", item.file)
+                                val share = Intent(Intent.ACTION_SEND).setType(item.mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                context.startActivity(Intent.createChooser(share, "Share with…"))
+                            }) { Text("Share", color = handGold) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun queryDisplayName(context: android.content.Context, uri: Uri): String {
+    var name = "shared_file"
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
+    }
+    return name
+}
