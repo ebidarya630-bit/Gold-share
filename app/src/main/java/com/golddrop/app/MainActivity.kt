@@ -260,7 +260,7 @@ private fun MainScreen(
                 Text("A GOLD DRAGON BRAND", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                 Text("A little closer. A lot more connected.", color = muted, style = MaterialTheme.typography.bodySmall)
             }
-            Image(painter = painterResource(R.drawable.gold_share_logo), contentDescription = "GOLD DRAGON emblem", modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, accent.copy(alpha = .55f), RoundedCornerShape(16.dp)))
+            Image(painter = painterResource(R.drawable.gold_share_logo), contentDescription = "GOLD SHARE app logo", modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, accent.copy(alpha = .55f), RoundedCornerShape(16.dp)))
         }
         Spacer(Modifier.height(24.dp))
         Box(
@@ -494,7 +494,7 @@ private fun BootIntro(accent: Color, background: Color, customMedia: Uri?) {
                 repeat(3) { index ->
                     Box(Modifier.size((70 + index * 25).dp).alpha((.24f + pulse * .16f) / (index + 1)).border(1.5.dp, accent, CircleShape))
                 }
-                Image(painter = painterResource(R.drawable.gold_share_logo), contentDescription = "GOLD DRAGON emblem", modifier = Modifier.size((82 * pulse).dp).clip(RoundedCornerShape(24.dp)))
+                Image(painter = painterResource(R.drawable.gold_share_logo), contentDescription = "GOLD SHARE app logo", modifier = Modifier.size((82 * pulse).dp).clip(RoundedCornerShape(24.dp)))
             }
             Spacer(Modifier.height(22.dp))
             Text("GOLD SHARE", color = ink, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
