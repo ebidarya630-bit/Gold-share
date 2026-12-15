@@ -10,27 +10,86 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.google.android.gms.nearby.Nearby
-import com.google.android.gms.nearby.connection.AdvertisingOptions
-import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback
-import com.google.android.gms.nearby.connection.ConnectionInfo
-import com.google.android.gms.nearby.connection.ConnectionResolution
-import com.google.android.gms.nearby.connection.DiscoveryOptions
-import com.google.android.gms.nearby.connection.EndpointDiscoveryCallback
-import com.google.android.gms.nearby.connection.Strategy
+import com.google.android.gms.nearby.connection.*
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 private const val CHANNEL_ID = "gold_drop_presence"
 private const val NOTIFICATION_ID = 4601
 private const val SERVICE_ID = "com.golddrop.app.nearby.v1"
+private const val MAX_RECEIVE_BYTES = 250L * 1024L * 1024L
 
 /**
- * User-started foreground presence service.
- * It keeps Nearby advertising/discovery alive while the UI is not visible.
- * The persistent notification always exposes a Stop action.
+ * User-started foreground Nearby service.
+ * Incoming connections are never accepted automatically: the user must tap Accept.
+ * Once accepted, this service can receive a file without keeping the Activity open.
  */
 class GoldDropPresenceService : Service() {
     private val client by lazy { Nearby.getConnectionsClient(this) }
     private var mode: String = ACTION_ADVERTISE
-    private var isRunning = false
+    private var endpointName: String = Build.MODEL ?: "Android device"
+    private var pendingEndpointId: String? = null
+    private var discoveredEndpointId: String? = null
+    private var discoveredEndpointName: String? = null
+    private val fileNames = ConcurrentHashMap<Long, String>()
+    private val filePayloads = ConcurrentHashMap<Long, Payload>()
+    private val completedPayloads = ConcurrentHashMap<Long, Payload>()
+
+    private val lifecycleCallback = object : ConnectionLifecycleCallback() {
+        override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
+            pendingEndpointId = endpointId
+            updateNotification(
+                "Connection request from ${info.endpointName}. Review before sharing.",
+                listOf("Accept" to ACTION_ACCEPT, "Decline" to ACTION_DECLINE)
+            )
+        }
+
+        override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
+            if (result.status.isSuccess) {
+                pendingEndpointId = null
+                updateNotification("Connected securely. Waiting for a shared file.")
+            } else {
+                pendingEndpointId = null
+                updateNotification("Connection was not completed. Still available nearby.")
+            }
+        }
+
+        override fun onDisconnected(endpointId: String) {
+            pendingEndpointId = null
+            updateNotification("Device disconnected. Nearby mode is still active.")
+        }
+    }
+
+    private val payloadCallback = object : PayloadCallback() {
+        override fun onPayloadReceived(endpointId: String, payload: Payload) {
+            when (payload.type) {
+                Payload.Type.BYTES -> {
+                    val parts = String(payload.asBytes() ?: return, Charsets.UTF_8).split("|", limit = 3)
+                    if (parts.size == 3 && parts[0] == "FILE") {
+                        fileNames[parts[1].toLongOrNull() ?: return] = parts[2]
+                        finishFileIfReady(parts[1].toLong())
+                    }
+                }
+                Payload.Type.FILE -> {
+                    filePayloads[payload.id] = payload
+                }
+                else -> Unit
+            }
+        }
+
+        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+            if (update.status == PayloadTransferUpdate.Status.IN_PROGRESS) {
+                updateNotification("Receiving file · ${update.bytesTransferred} bytes received")
+            } else if (update.status == PayloadTransferUpdate.Status.SUCCESS) {
+                filePayloads[update.payloadId]?.let { completedPayloads[update.payloadId] = it }
+                finishFileIfReady(update.payloadId)
+            } else if (update.status == PayloadTransferUpdate.Status.FAILURE ||
+                update.status == PayloadTransferUpdate.Status.CANCELED) {
+                updateNotification("File transfer failed or was canceled.")
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -45,69 +104,127 @@ class GoldDropPresenceService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_ACCEPT -> {
+                val id = intent.getStringExtra(EXTRA_ENDPOINT_ID) ?: pendingEndpointId
+                if (id != null) {
+                    client.acceptConnection(id, payloadCallback)
+                        .addOnSuccessListener { updateNotification("Connection accepted. Waiting for a file.") }
+                        .addOnFailureListener { updateNotification("Could not accept connection: ${it.localizedMessage}") }
+                }
+                return START_STICKY
+            }
+            ACTION_DECLINE -> {
+                val id = intent.getStringExtra(EXTRA_ENDPOINT_ID) ?: pendingEndpointId
+                if (id != null) client.rejectConnection(id)
+                pendingEndpointId = null
+                updateNotification("Request declined. Still available nearby.")
+                return START_STICKY
+            }
+            ACTION_CONNECT -> {
+                val id = intent.getStringExtra(EXTRA_ENDPOINT_ID) ?: discoveredEndpointId
+                val name = intent.getStringExtra(EXTRA_ENDPOINT_NAME) ?: discoveredEndpointName ?: "Nearby device"
+                if (id != null) {
+                    client.requestConnection(endpointName, id, lifecycleCallback)
+                        .addOnFailureListener { updateNotification("Could not request connection: ${it.localizedMessage}") }
+                    updateNotification("Requesting connection to $name…")
+                }
+                return START_STICKY
+            }
             ACTION_DISCOVER -> mode = ACTION_DISCOVER
             ACTION_ADVERTISE -> mode = ACTION_ADVERTISE
             else -> if (!isRunning) mode = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
                 .getString("mode", ACTION_ADVERTISE) ?: ACTION_ADVERTISE
         }
 
-        // Must be promoted immediately after a user-initiated start.
         startForeground(NOTIFICATION_ID, buildNotification("Preparing nearby presence…"))
         startPresence()
         return START_STICKY
     }
 
+    private var isRunning = false
+
     private fun startPresence() {
         if (isRunning) stopPresence()
-        val endpointName = Build.MODEL ?: "Android device"
+        endpointName = Build.MODEL ?: "Android device"
         if (mode == ACTION_DISCOVER) {
             client.stopAdvertising()
-            val options = DiscoveryOptions.Builder()
-                .setStrategy(Strategy.P2P_POINT_TO_POINT)
-                .build()
+            val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
             client.startDiscovery(SERVICE_ID, object : EndpointDiscoveryCallback() {
-                override fun onEndpointFound(endpointId: String, info: com.google.android.gms.nearby.connection.DiscoveredEndpointInfo) {
-                    updateNotification("Found nearby: ${info.endpointName}. Open GOLD DROP to connect.")
+                override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
+                    discoveredEndpointId = endpointId
+                    discoveredEndpointName = info.endpointName
+                    updateNotification(
+                        "Found ${info.endpointName}. Tap Connect to request a session.",
+                        listOf("Connect" to ACTION_CONNECT)
+                    )
                 }
                 override fun onEndpointLost(endpointId: String) {
-                    updateNotification("Searching for nearby GOLD DROP devices…")
+                    if (discoveredEndpointId == endpointId) {
+                        discoveredEndpointId = null
+                        discoveredEndpointName = null
+                        updateNotification("Searching for nearby GOLD DROP devices…")
+                    }
                 }
-            }, options)
-                .addOnSuccessListener {
-                    isRunning = true
-                    updateNotification("Searching nearby · runs in background")
-                }
-                .addOnFailureListener {
-                    updateNotification("Could not start search. Open GOLD DROP to retry.")
-                    stopSelf()
-                }
+            }, options).addOnSuccessListener {
+                isRunning = true
+                updateNotification("Searching nearby · runs in background")
+            }.addOnFailureListener {
+                updateNotification("Could not start search. Open GOLD DROP to retry.")
+                stopSelf()
+            }
         } else {
             client.stopDiscovery()
-            val options = AdvertisingOptions.Builder()
-                .setStrategy(Strategy.P2P_POINT_TO_POINT)
-                .build()
-            client.startAdvertising(endpointName, SERVICE_ID, object : ConnectionLifecycleCallback() {
-                override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
-                    updateNotification("Connection request from ${info.endpointName}. Open GOLD DROP to review.")
-                }
-                override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
-                    if (result.status.isSuccess) updateNotification("Connected · open GOLD DROP to manage sharing")
-                    else updateNotification("Connection not completed · still available nearby")
-                }
-                override fun onDisconnected(endpointId: String) {
-                    updateNotification("Available nearby · runs in background")
-                }
-            }, options)
+            val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
+            client.startAdvertising(endpointName, SERVICE_ID, lifecycleCallback, options)
                 .addOnSuccessListener {
                     isRunning = true
                     updateNotification("Available to nearby devices · runs in background")
-                }
-                .addOnFailureListener {
+                }.addOnFailureListener {
                     updateNotification("Could not become discoverable. Open GOLD DROP to retry.")
                     stopSelf()
                 }
         }
-        getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).apply()
+        getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).putBoolean("enabled", true).apply()
+    }
+
+    private fun finishFileIfReady(id: Long) {
+        val payload = completedPayloads[id] ?: return
+        val name = fileNames[id] ?: return
+        val uri = payload.asFile().asUri()
+        try {
+            val source = contentResolver.openInputStream(uri) ?: error("Received file is unavailable")
+            val folder = File(getExternalFilesDir(null), "Received").apply { mkdirs() }
+            val safeName = name.substringAfterLast('/').substringAfterLast('\\')
+                .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "received_file" }
+            var target = File(folder, safeName)
+            var suffix = 1
+            while (target.exists()) {
+                val base = safeName.substringBeforeLast('.', safeName)
+                val ext = safeName.substringAfterLast('.', "")
+                target = File(folder, if (ext.isBlank()) "$base ($suffix)" else "$base ($suffix).$ext")
+                suffix++
+            }
+            source.use { input ->
+                FileOutputStream(target).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_RECEIVE_BYTES) { "File exceeds the 250 MB background receive limit" }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            contentResolver.delete(uri, null, null)
+            completedPayloads.remove(id)
+            filePayloads.remove(id)
+            fileNames.remove(id)
+            updateNotification("File received: ${target.name}. Open GOLD DROP to view or save it.")
+        } catch (error: Exception) {
+            updateNotification("Could not store received file: ${error.localizedMessage ?: "unknown error"}")
+        }
     }
 
     private fun stopPresence() {
@@ -115,18 +232,31 @@ class GoldDropPresenceService : Service() {
         client.stopDiscovery()
         client.stopAllEndpoints()
         isRunning = false
+        pendingEndpointId = null
+        discoveredEndpointId = null
+        discoveredEndpointName = null
         getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL_ID, "GOLD DROP background connection", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Shows when GOLD DROP is available or searching nearby."
+            channel.description = "Shows nearby connection requests and file transfer progress."
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
-    private fun buildNotification(message: String): Notification {
+    private fun actionIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, GoldDropPresenceService::class.java).setAction(action)
+        pendingEndpointId?.let { intent.putExtra(EXTRA_ENDPOINT_ID, it) }
+        if (action == ACTION_CONNECT) {
+            discoveredEndpointId?.let { intent.putExtra(EXTRA_ENDPOINT_ID, it) }
+            discoveredEndpointName?.let { intent.putExtra(EXTRA_ENDPOINT_NAME, it) }
+        }
+        return PendingIntent.getService(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun buildNotification(message: String, actions: List<Pair<String, String>> = emptyList()): Notification {
         val openIntent = PendingIntent.getActivity(
             this, 1, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -135,19 +265,21 @@ class GoldDropPresenceService : Service() {
             this, 2, Intent(this, GoldDropPresenceService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("GOLD DROP is active")
             .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
-            .build()
+        actions.forEachIndexed { index, item -> builder.addAction(0, item.first, actionIntent(item.second, 10 + index)) }
+        builder.addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
+        return builder.build()
     }
 
-    private fun updateNotification(message: String) {
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
+    private fun updateNotification(message: String, actions: List<Pair<String, String>> = emptyList()) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message, actions))
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -161,5 +293,10 @@ class GoldDropPresenceService : Service() {
         const val ACTION_ADVERTISE = "com.golddrop.app.action.ADVERTISE"
         const val ACTION_DISCOVER = "com.golddrop.app.action.DISCOVER"
         const val ACTION_STOP = "com.golddrop.app.action.STOP"
+        const val ACTION_ACCEPT = "com.golddrop.app.action.ACCEPT"
+        const val ACTION_DECLINE = "com.golddrop.app.action.DECLINE"
+        const val ACTION_CONNECT = "com.golddrop.app.action.CONNECT"
+        private const val EXTRA_ENDPOINT_ID = "endpoint_id"
+        private const val EXTRA_ENDPOINT_NAME = "endpoint_name"
     }
 }
