@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -36,6 +38,7 @@ private const val MAX_RECEIVE_BYTES = 250L * 1024L * 1024L
  */
 class GoldDropPresenceService : Service(), SensorEventListener {
     private val client by lazy { Nearby.getConnectionsClient(this) }
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var mode: String = ACTION_ADVERTISE
     private var endpointName: String = Build.MODEL ?: "Android device"
     private var pendingEndpointId: String? = null
@@ -59,24 +62,27 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
             pendingEndpointId = endpointId
             val direction = if (endpointId == outgoingEndpointId) "Confirm your connection to" else "Connection request from"
-            val isReciprocalTouchPair = touchMode &&
-                isRecentLocalImpact() &&
-                touchCandidates.size == 1 &&
-                touchCandidates.containsKey(endpointId)
-            if (isReciprocalTouchPair) {
-                client.acceptConnection(endpointId, payloadCallback)
-                    .addOnSuccessListener {
-                        updateNotification(localized("Both phones detected the touch · securely pairing with " + info.endpointName, "هر دو گوشی تماس را تشخیص دادند · اتصال امن با " + info.endpointName))
-                    }
-                    .addOnFailureListener {
-                        updateNotification("Could not accept matched touch connection: " + (it.localizedMessage ?: "unknown error"))
-                    }
-            } else {
-                updateNotification(
-                    "$direction ${info.endpointName}. Compare security code ${info.authenticationDigits} on both phones before accepting.",
-                    listOf("Accept" to ACTION_ACCEPT, "Decline" to ACTION_DECLINE)
-                )
-            }
+            mainHandler.postDelayed({
+                val isReciprocalTouchPair = touchMode &&
+                    pendingEndpointId == endpointId &&
+                    isRecentLocalImpact() &&
+                    touchCandidates.size == 1 &&
+                    touchCandidates.containsKey(endpointId)
+                if (isReciprocalTouchPair) {
+                    client.acceptConnection(endpointId, payloadCallback)
+                        .addOnSuccessListener {
+                            updateNotification(localized("Both phones detected the touch · securely pairing with " + info.endpointName, "هر دو گوشی تماس را تشخیص دادند · اتصال امن با " + info.endpointName))
+                        }
+                        .addOnFailureListener {
+                            updateNotification("Could not accept matched touch connection: " + (it.localizedMessage ?: "unknown error"))
+                        }
+                } else {
+                    updateNotification(
+                        "$direction ${info.endpointName}. Compare security code ${info.authenticationDigits} on both phones before accepting.",
+                        listOf("Accept" to ACTION_ACCEPT, "Decline" to ACTION_DECLINE)
+                    )
+                }
+            }, TOUCH_PAIRING_SETTLE_MS)
         }
 
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
@@ -589,6 +595,7 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         private const val IMPACT_THRESHOLD_G = 0.85f
         private const val IMPACT_DEBOUNCE_MS = 550L
         private const val TOUCH_WINDOW_MS = 1_800L
+        private const val TOUCH_PAIRING_SETTLE_MS = 350L
         private const val CONNECT_COOLDOWN_MS = 2_500L
         const val ACTION_DISCOVER = "com.golddrop.app.action.DISCOVER"
         const val ACTION_STOP = "com.golddrop.app.action.STOP"
