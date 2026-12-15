@@ -55,6 +55,7 @@ private val night = Color(0xFF090A0D)
 private val panel = Color(0xFF17191F)
 
 private data class NearbyPeer(val id: String, val name: String)
+private data class QueuedDropFile(val endpointId: String, val uri: Uri)
 
 class NearbyTransferActivity : ComponentActivity() {
     private lateinit var manager: GoldDropNearbyManager
@@ -336,6 +337,8 @@ private class GoldDropNearbyManager(private val context: Context) {
     private val outgoingNames = ConcurrentHashMap<Long, String>()
     private val outgoingDescriptors = ConcurrentHashMap<Long, ParcelFileDescriptor>()
     private val activePayloadIds = ConcurrentHashMap.newKeySet<Long>()
+    private val outgoingQueue = java.util.ArrayDeque<QueuedDropFile>()
+    private var queueRunning = false
 
     fun requiredPermissions(): List<String> = buildList {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -384,12 +387,10 @@ private class GoldDropNearbyManager(private val context: Context) {
                     completedFiles[update.payloadId] = payload
                     finishFileIfReady(update.payloadId)
                 }
-                outgoingNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, false, true) }
-                outgoingDescriptors.remove(update.payloadId)?.let { runCatching { it.close() } }
+                if (outgoingNames.containsKey(update.payloadId)) finishOutgoing(update.payloadId, true)
             } else if (update.status == PayloadTransferUpdate.Status.FAILURE || update.status == PayloadTransferUpdate.Status.CANCELED) {
                 activePayloadIds.remove(update.payloadId)
-                outgoingNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, false, false) }
-                outgoingDescriptors.remove(update.payloadId)?.let { runCatching { it.close() } }
+                if (outgoingNames.containsKey(update.payloadId)) finishOutgoing(update.payloadId, false)
                 fileNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, true, false) }
                 listener?.onStatus("File transfer failed or was canceled.")
             }
@@ -507,10 +508,38 @@ private class GoldDropNearbyManager(private val context: Context) {
     }
 
     fun sendFiles(endpointId: String, uris: List<Uri>) {
-        uris.forEach { uri -> sendFile(endpointId, uri) }
+        synchronized(outgoingQueue) {
+            uris.forEach { outgoingQueue.addLast(QueuedDropFile(endpointId, it)) }
+        }
+        listener?.onStatus("${uris.size} file(s) added to the GOLD DROP transfer queue.")
+        sendNextFile()
     }
 
-    fun sendFile(endpointId: String, uri: Uri) {
+    private fun sendNextFile() {
+        val next = synchronized(outgoingQueue) {
+            if (queueRunning) null
+            else outgoingQueue.pollFirst()?.also { queueRunning = true }
+        } ?: return
+        try {
+            sendSingleFile(next.endpointId, next.uri)
+        } catch (error: Exception) {
+            queueRunning = false
+            listener?.onStatus("Could not queue file: ${error.localizedMessage ?: "unknown error"}")
+            sendNextFile()
+        }
+    }
+
+    private fun finishOutgoing(payloadId: Long, success: Boolean) {
+        val name = outgoingNames.remove(payloadId) ?: return
+        activePayloadIds.remove(payloadId)
+        outgoingDescriptors.remove(payloadId)?.let { runCatching { it.close() } }
+        listener?.onTransferFinished(name, false, success)
+        if (!success) listener?.onStatus("Transfer failed: $name")
+        queueRunning = false
+        sendNextFile()
+    }
+
+    private fun sendSingleFile(endpointId: String, uri: Uri) {
         val details = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -535,19 +564,13 @@ private class GoldDropNearbyManager(private val context: Context) {
             val metadata = Payload.fromBytes("FILE|${payload.id}|$name".toByteArray(Charsets.UTF_8))
             client.sendPayload(endpointId, metadata).addOnFailureListener {
                 client.cancelPayload(payload.id)
-                outgoingNames.remove(payload.id)
-                activePayloadIds.remove(payload.id)
-                outgoingDescriptors.remove(payload.id)?.let { fd -> runCatching { fd.close() } }
-                listener?.onTransferFinished(name, false, false)
+                finishOutgoing(payload.id, false)
                 listener?.onStatus("Could not send file details: ${it.localizedMessage}")
             }
             client.sendPayload(endpointId, payload)
                 .addOnSuccessListener { listener?.onStatus("Sending $name…") }
                 .addOnFailureListener {
-                    outgoingNames.remove(payload.id)
-                    activePayloadIds.remove(payload.id)
-                    outgoingDescriptors.remove(payload.id)?.let { fd -> runCatching { fd.close() } }
-                    listener?.onTransferFinished(name, false, false)
+                    finishOutgoing(payload.id, false)
                     listener?.onStatus("File send failed: ${it.localizedMessage}")
                 }
         } catch (error: Exception) {
@@ -556,11 +579,14 @@ private class GoldDropNearbyManager(private val context: Context) {
         }
     }
     fun cancelTransfers() {
+        synchronized(outgoingQueue) { outgoingQueue.clear(); queueRunning = false }
         activePayloadIds.toList().forEach { id -> client.cancelPayload(id) }
         activePayloadIds.clear()
+        outgoingNames.keys.toList().forEach { finishOutgoing(it, false) }
     }
 
     fun disconnect() {
+        synchronized(outgoingQueue) { outgoingQueue.clear(); queueRunning = false }
         connected.toList().forEach { client.disconnectFromEndpoint(it) }
         connected.clear()
         listener?.onStatus("Disconnected.")
@@ -571,6 +597,7 @@ private class GoldDropNearbyManager(private val context: Context) {
         client.stopDiscovery()
         client.stopAllEndpoints()
         activePayloadIds.clear()
+        synchronized(outgoingQueue) { outgoingQueue.clear(); queueRunning = false }
         outgoingNames.clear()
         outgoingDescriptors.values.forEach { runCatching { it.close() } }
         outgoingDescriptors.clear()
