@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
             var refreshKey by remember { mutableIntStateOf(0) }
             var language by remember { mutableStateOf(prefs.getString("language", "en") ?: "en") }
             var dropEnabled by remember { mutableStateOf(getSharedPreferences("gold_drop_background", MODE_PRIVATE).getBoolean("enabled", false)) }
+            var dropMode by remember { mutableStateOf(getSharedPreferences("gold_drop_background", MODE_PRIVATE).getString("mode", GoldDropPresenceService.ACTION_ADVERTISE) ?: GoldDropPresenceService.ACTION_ADVERTISE) }
             var statusText by remember { mutableStateOf("Your device setup is ready to check.") }
             var bootVideoUri by remember { mutableStateOf(prefs.getString("boot_video_uri", null)?.let(Uri::parse)) }
 
@@ -251,15 +252,20 @@ class MainActivity : ComponentActivity() {
                         nearbyGranted = nearbyGranted, cameraGranted = cameraGranted,
                         notificationsGranted = notificationsGranted, batteryUnrestricted = batteryUnrestricted,
                         statusText = statusText, refreshKey = refreshKey,
-                        language = language, dropEnabled = dropEnabled,
+                        language = language, dropEnabled = dropEnabled, dropMode = dropMode,
                         onToggleLanguage = {
                             language = if (language == "en") "fa" else "en"
                             prefs.edit().putString("language", language).apply()
                             refreshKey++
                         },
                         onToggleDrop = { enabled ->
-                            if (enabled) startBackgroundPresence(GoldDropPresenceService.ACTION_ADVERTISE)
+                            if (enabled) startBackgroundPresence(dropMode)
                             else stopBackgroundPresence()
+                        },
+                        onSelectDropMode = { mode ->
+                            dropMode = mode
+                            getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", mode).apply()
+                            if (dropEnabled) startBackgroundPresence(mode)
                         },
                         onActivate = { requestNearby() },
                         onBackgroundAdvertise = { startBackgroundPresence(GoldDropPresenceService.ACTION_ADVERTISE) },
@@ -295,8 +301,8 @@ private fun MainScreen(
     onCustomAccent: (Int) -> Unit, onCustomBackground: (Int) -> Unit,
     customAccent: Int, customBackground: Int,
     nearbyGranted: Boolean, cameraGranted: Boolean, notificationsGranted: Boolean, batteryUnrestricted: Boolean,
-    statusText: String, refreshKey: Int, language: String, dropEnabled: Boolean,
-    onToggleLanguage: () -> Unit, onToggleDrop: (Boolean) -> Unit, onActivate: () -> Unit,
+    statusText: String, refreshKey: Int, language: String, dropEnabled: Boolean, dropMode: String,
+    onToggleLanguage: () -> Unit, onToggleDrop: (Boolean) -> Unit, onSelectDropMode: (String) -> Unit, onActivate: () -> Unit,
     onBackgroundAdvertise: () -> Unit, onBackgroundDiscover: () -> Unit, onStopBackground: () -> Unit,
     onCamera: () -> Unit,
     onBattery: () -> Unit, onXiaomi: () -> Unit, onAppSettings: () -> Unit, onRefresh: () -> Unit, onOpenTransfer: () -> Unit, onOpenGoldHand: () -> Unit
@@ -437,7 +443,16 @@ private fun MainScreen(
                 Switch(checked = dropEnabled, onCheckedChange = onToggleDrop)
             }
             Spacer(Modifier.height(8.dp))
-            Text(if (fa) "برای دریافت درخواست هنگام خروج از برنامه، اعلان دائمی اندروید فعال می‌ماند. عملکرد پس‌زمینه به محدودیت‌های گوشی وابسته است." else "An ongoing Android notification keeps you informed. Background behavior still depends on Android and device battery policies.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onSelectDropMode(GoldDropPresenceService.ACTION_ADVERTISE) }, modifier = Modifier.weight(1f)) {
+                    Text(if (fa) "آماده دریافت" else "Ready to receive")
+                }
+                OutlinedButton(onClick = { onSelectDropMode(GoldDropPresenceService.ACTION_DISCOVER) }, modifier = Modifier.weight(1f)) {
+                    Text(if (fa) "جستجوی گوشی‌ها" else "Find phones")
+                }
+            }
+            Text(if (dropMode == GoldDropPresenceService.ACTION_ADVERTISE) (if (fa) "حالت فعلی: این گوشی برای دیگران قابل مشاهده است." else "Mode: this phone is visible to others.") else (if (fa) "حالت فعلی: این گوشی در حال جستجوی دستگاه‌های دیگر است." else "Mode: this phone is searching for other devices."), color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (fa) "برای اتصال، یک گوشی روی «آماده دریافت» و گوشی دیگر روی «جستجوی گوشی‌ها» باشد." else "For a connection, set one phone to Ready to receive and the other to Find phones.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
         SectionTitle(if (fa) "حریم خصوصی و دسترسی‌ها" else "Privacy & special access", if (fa) "فقط دسترسی‌های موردنیاز قابلیت‌ها را فعال کنید." else "Only enable what a feature genuinely needs.", accent)
         SurfaceCard(surface) {
