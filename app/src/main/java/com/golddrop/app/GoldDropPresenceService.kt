@@ -33,8 +33,9 @@ private const val MAX_RECEIVE_BYTES = 250L * 1024L * 1024L
 
 /**
  * User-started foreground Nearby service.
- * Incoming connections are never accepted automatically: the user must tap Accept.
- * Once accepted, this service can receive a file without keeping the Activity open.
+ * Standard mode requires explicit user acceptance. Touch mode only auto-accepts
+ * after a recent local impact and a single matching nearby endpoint are present.
+ * Once connected, this service can receive a file without keeping the Activity open.
  */
 class GoldDropPresenceService : Service(), SensorEventListener {
     private val client by lazy { Nearby.getConnectionsClient(this) }
