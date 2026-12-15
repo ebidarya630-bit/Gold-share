@@ -365,7 +365,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
     val cameraPreview = remember {
         PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
     }
-    DisposableEffect(cameraGranted, modelReady, recognizer, cameraSessionActive) {
+    DisposableEffect(cameraGranted, modelReady, recognizer, cameraSessionActive, role) {
         val gestureEngine = recognizer
         if (cameraGranted && modelReady && gestureEngine != null && cameraSessionActive) {
             val providerFuture = ProcessCameraProvider.getInstance(context)
@@ -432,6 +432,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             client.stopDiscovery()
             client.stopAllEndpoints()
             outgoing.values.forEach { runCatching { it.close() } }
+            cameraExecutor.shutdown()
         }
     }
 
@@ -474,17 +475,24 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     fileReadyAnimation = false
                     if (selectedUris.isEmpty()) status = "Choose a file first, then prepare to send."
                     else if (!cameraGranted || !nearbyGranted) { requestPermissions(); status = "Grant camera and nearby permissions first." }
-                    else client.startAdvertising(android.os.Build.MODEL ?: "GOLD SHARE", GOLD_HAND_SERVICE_ID, lifecycleCallback,
+                    else {
+                        client.stopDiscovery()
+                        client.stopAdvertising()
+                        client.startAdvertising(android.os.Build.MODEL ?: "GOLD SHARE", GOLD_HAND_SERVICE_ID, lifecycleCallback,
                         AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
                         .addOnSuccessListener { status = "Ready to send. Keep this phone visible and close to the receiver." }
                         .addOnFailureListener { status = "Could not advertise: ${it.localizedMessage}" }
+                    }
                 }, modifier = Modifier.weight(1f)) { Text("Prepare to send") }
                 OutlinedButton(onClick = {
                     role = "RECEIVE"
                     cameraSessionActive = true
                     remoteReady = false
                     if (!cameraGranted || !nearbyGranted) { requestPermissions(); status = "Grant camera and nearby permissions first." }
-                    else client.startDiscovery(GOLD_HAND_SERVICE_ID, object : EndpointDiscoveryCallback() {
+                    else {
+                        client.stopAdvertising()
+                        client.stopDiscovery()
+                        client.startDiscovery(GOLD_HAND_SERVICE_ID, object : EndpointDiscoveryCallback() {
                         override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
                             if (peers.none { it.id == endpointId }) peers.add(HandPeer(endpointId, info.endpointName))
                         }
@@ -492,6 +500,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     }, DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
                         .addOnSuccessListener { status = "Ready to receive. Find the sending phone below." }
                         .addOnFailureListener { status = "Could not search: ${it.localizedMessage}" }
+                    }
                 }, modifier = Modifier.weight(1f)) { Text("Ready to receive") }
             }
             Spacer(Modifier.height(10.dp))
