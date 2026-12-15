@@ -94,10 +94,28 @@ class NearbyTransferActivity : ComponentActivity() {
                 transferHistory = (listOf(entry) + transferHistory).take(20)
                 getSharedPreferences("gold_drop_history", MODE_PRIVATE).edit().putString("items", transferHistory.joinToString("\n")).apply()
             }
+            fun localizedStatus(message: String): String {
+                if (!fa) return message
+                return when {
+                    message.startsWith("This phone is visible") -> "این گوشی برای دستگاه‌های نزدیک قابل مشاهده است."
+                    message.startsWith("Searching for nearby") -> "در حال جستجوی گوشی‌های GOLD SHARE نزدیک…"
+                    message.startsWith("Could not become discoverable:") -> "قابل‌شناسایی شدن فعال نشد: " + message.substringAfter(":")
+                    message.startsWith("Discovery could not start:") -> "جستجو شروع نشد: " + message.substringAfter(":")
+                    message.startsWith("Connection request failed:") -> "درخواست اتصال ناموفق بود: " + message.substringAfter(":")
+                    message.startsWith("Could not accept connection:") -> "پذیرفتن اتصال ناموفق بود: " + message.substringAfter(":")
+                    message.startsWith("CONNECTED ·") -> "متصل شد · " + message.substringAfter("·")
+                    message == "Device disconnected." -> "دستگاه قطع شد."
+                    message == "File received. Choose where to save it." -> "فایل دریافت شد. محل ذخیره را انتخاب کنید."
+                    message == "Saved successfully." -> "فایل با موفقیت ذخیره شد."
+                    message == "Disconnected." -> "اتصال قطع شد."
+                    message == "File transfer failed or was canceled." -> "انتقال فایل ناموفق بود یا لغو شد."
+                    else -> message
+                }
+            }
 
             DisposableEffect(Unit) {
                 manager.listener = object : GoldDropNearbyManager.Listener {
-                    override fun onStatus(message: String) { status = message }
+                    override fun onStatus(message: String) { status = localizedStatus(message) }
                     override fun onPeerFound(id: String, name: String) {
                         val index = peers.indexOfFirst { it.id == id }
                         if (index >= 0) peers[index] = NearbyPeer(id, name) else peers.add(NearbyPeer(id, name))
@@ -117,20 +135,20 @@ class NearbyTransferActivity : ComponentActivity() {
                         isScanning = false
                         pendingId = null
                         pendingDigits = ""
-                        status = "CONNECTED · $name"
+                        status = tr("CONNECTED · $name", "متصل شد · $name")
                     }
                     override fun onDisconnected(id: String) {
                         if (connectedId == id) connectedId = null
-                        status = "Device disconnected."
+                        status = tr("Device disconnected.", "دستگاه قطع شد.")
                     }
                     override fun onProgress(fileName: String, percent: Int, incoming: Boolean) {
                         transferProgress = percent / 100f
-                        transferLabel = (if (incoming) "Receiving " else "Sending ") + fileName + " · $percent%"
+                        transferLabel = (if (incoming) tr("Receiving ", "دریافت ") else tr("Sending ", "ارسال ")) + fileName + " · $percent%"
                     }
                     override fun onReceived(file: File) {
                         receivedFile = file
                         receivedFiles = (listOf(file) + receivedFiles.filterNot { it.absolutePath == file.absolutePath }).sortedByDescending { it.lastModified() }
-                        status = "File received. Choose where to save it."
+                        status = tr("File received. Choose where to save it.", "فایل دریافت شد. محل ذخیره را انتخاب کنید.")
                         transferProgress = 1f
                     }
                     override fun onTransferFinished(fileName: String, incoming: Boolean, success: Boolean) {
@@ -183,7 +201,7 @@ class NearbyTransferActivity : ComponentActivity() {
                     runCatching {
                         contentResolver.openOutputStream(uri)?.use { output -> file.inputStream().use { input -> input.copyTo(output) } }
                             ?: error("Could not open destination")
-                        status = "Saved successfully."
+                        status = tr("Saved successfully.", "فایل با موفقیت ذخیره شد.")
                     }.onFailure { status = "Save failed: ${it.localizedMessage ?: "unknown error"}" }
                 }
             }
