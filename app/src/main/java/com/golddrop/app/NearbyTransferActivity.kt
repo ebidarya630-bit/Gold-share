@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -302,6 +303,7 @@ private class GoldDropNearbyManager(private val context: Context) {
     private val connected = ConcurrentHashMap.newKeySet<String>()
     private val endpointNames = ConcurrentHashMap<String, String>()
     private val outgoingNames = ConcurrentHashMap<Long, String>()
+    private val outgoingDescriptors = ConcurrentHashMap<Long, ParcelFileDescriptor>()
     private val activePayloadIds = ConcurrentHashMap.newKeySet<Long>()
 
     fun requiredPermissions(): List<String> = buildList {
@@ -352,9 +354,11 @@ private class GoldDropNearbyManager(private val context: Context) {
                     finishFileIfReady(update.payloadId)
                 }
                 outgoingNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, false, true) }
+                outgoingDescriptors.remove(update.payloadId)?.let { runCatching { it.close() } }
             } else if (update.status == PayloadTransferUpdate.Status.FAILURE || update.status == PayloadTransferUpdate.Status.CANCELED) {
                 activePayloadIds.remove(update.payloadId)
                 outgoingNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, false, false) }
+                outgoingDescriptors.remove(update.payloadId)?.let { runCatching { it.close() } }
                 fileNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, true, false) }
                 listener?.onStatus("File transfer failed or was canceled.")
             }
@@ -476,21 +480,50 @@ private class GoldDropNearbyManager(private val context: Context) {
     }
 
     fun sendFile(endpointId: String, uri: Uri) {
+        val details = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                val name = if (nameIndex >= 0) cursor.getString(nameIndex) else null
+                val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else -1L
+                name to size
+            } else null
+        }
+        val name = (details?.first ?: uri.lastPathSegment?.substringAfterLast('/') ?: "shared_file")
+            .replace('|', '_').replace('\n', '_').replace('\r', '_').take(120).ifBlank { "shared_file" }
+        val size = details?.second ?: -1L
+        require(size < 0L || size <= MAX_FOREGROUND_RECEIVE_BYTES) {
+            "This version supports files up to 250 MB per item."
+        }
         val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open selected file")
-        val payload = Payload.fromFile(descriptor)
-        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "shared_file"
-        outgoingNames[payload.id] = name
-        activePayloadIds.add(payload.id)
-        val metadata = Payload.fromBytes("FILE|${payload.id}|$name".toByteArray(Charsets.UTF_8))
-        client.sendPayload(endpointId, metadata)
-            .addOnFailureListener { listener?.onStatus("Could not send file details: ${it.localizedMessage}") }
-        client.sendPayload(endpointId, payload)
-            .addOnSuccessListener { listener?.onStatus("Sending ${name}…") }
-            .addOnFailureListener { listener?.onStatus("File send failed: ${it.localizedMessage}") }
+        try {
+            val payload = Payload.fromFile(descriptor)
+            outgoingNames[payload.id] = name
+            outgoingDescriptors[payload.id] = descriptor
+            activePayloadIds.add(payload.id)
+            val metadata = Payload.fromBytes("FILE|${payload.id}|$name".toByteArray(Charsets.UTF_8))
+            client.sendPayload(endpointId, metadata).addOnFailureListener {
+                client.cancelPayload(payload.id)
+                outgoingNames.remove(payload.id)
+                activePayloadIds.remove(payload.id)
+                outgoingDescriptors.remove(payload.id)?.let { fd -> runCatching { fd.close() } }
+                listener?.onTransferFinished(name, false, false)
+                listener?.onStatus("Could not send file details: ${it.localizedMessage}")
+            }
+            client.sendPayload(endpointId, payload)
+                .addOnSuccessListener { listener?.onStatus("Sending $name…") }
+                .addOnFailureListener {
+                    outgoingNames.remove(payload.id)
+                    activePayloadIds.remove(payload.id)
+                    outgoingDescriptors.remove(payload.id)?.let { fd -> runCatching { fd.close() } }
+                    listener?.onTransferFinished(name, false, false)
+                    listener?.onStatus("File send failed: ${it.localizedMessage}")
+                }
+        } catch (error: Exception) {
+            runCatching { descriptor.close() }
+            throw error
+        }
     }
-
     fun cancelTransfers() {
         activePayloadIds.toList().forEach { id -> client.cancelPayload(id) }
         activePayloadIds.clear()
@@ -508,6 +541,8 @@ private class GoldDropNearbyManager(private val context: Context) {
         client.stopAllEndpoints()
         activePayloadIds.clear()
         outgoingNames.clear()
+        outgoingDescriptors.values.forEach { runCatching { it.close() } }
+        outgoingDescriptors.clear()
         connected.clear()
     }
 }
