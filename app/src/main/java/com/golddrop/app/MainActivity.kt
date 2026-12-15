@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.sin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -232,6 +234,7 @@ class MainActivity : ComponentActivity() {
             val powerManager = getSystemService(POWER_SERVICE) as PowerManager
             val batteryUnrestricted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || powerManager.isIgnoringBatteryOptimizations(packageName)
 
+            CompositionLocalProvider(LocalLayoutDirection provides if (language == "fa") LayoutDirection.Rtl else LayoutDirection.Ltr) {
             MaterialTheme(colorScheme = scheme) {
                 Box(Modifier.fillMaxSize().background(bg)) {
                     MainScreen(
@@ -277,6 +280,7 @@ class MainActivity : ComponentActivity() {
                         BootIntro(accent = accent, background = bg, customMedia = bootVideoUri)
                     }
                 }
+            }
             }
         }
     }
@@ -329,7 +333,7 @@ private fun MainScreen(
             }
         }
 
-        SectionTitle("Appearance", "Make GOLD SHARE yours.", accent)
+        SectionTitle(if (fa) "ظاهر برنامه" else "Appearance", if (fa) "ظاهر GOLD SHARE را شخصی‌سازی کنید." else "Make GOLD SHARE yours.", accent)
         SurfaceCard(surface) {
             Text("Selected look", color = muted, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.height(4.dp))
@@ -367,7 +371,7 @@ private fun MainScreen(
         }
 
 
-        SectionTitle("Connection animation", "Choose how the light wave appears when devices connect.", accent)
+        SectionTitle(if (fa) "انیمیشن اتصال" else "Connection animation", if (fa) "نمایش موج نور هنگام اتصال دستگاه‌ها را انتخاب کنید." else "Choose how the light wave appears when devices connect.", accent)
         SurfaceCard(surface) {
             val waveOptions = listOf(
                 "Aurora" to "Soft flowing light",
@@ -395,7 +399,7 @@ private fun MainScreen(
             }
             Text("Your choice is saved on this phone and used in the connection screen.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
-        SectionTitle("Boot animation", "Personalize the animation shown when GOLD SHARE opens.", accent)
+        SectionTitle(if (fa) "انیمیشن شروع" else "Boot animation", if (fa) "انیمیشن هنگام باز شدن برنامه را شخصی‌سازی کنید." else "Personalize the animation shown when GOLD SHARE opens.", accent)
         SurfaceCard(surface) {
             Text(if (bootVideoSelected) "A gallery animation is selected." else "Using the built-in GOLD SHARE light-wave animation.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
@@ -406,13 +410,13 @@ private fun MainScreen(
 
         SectionTitle(if (fa) "راه‌اندازی دستگاه" else "Device activation", if (fa) "راه‌اندازی مرحله‌به‌مرحله با کنترل شما." else "A guided setup, with you in control.", accent)
         SurfaceCard(surface) {
-            StatusRow(if (fa) "دستگاه‌های نزدیک" else "Nearby devices", if (fa) "مجوزهای شناسایی بلوتوث" else "Bluetooth discovery permissions", nearbyGranted, accent)
+            StatusRow(if (fa) "دستگاه‌های نزدیک" else "Nearby devices", if (fa) "مجوزهای شناسایی بلوتوث" else "Bluetooth discovery permissions", nearbyGranted, accent, fa)
             Spacer(Modifier.height(12.dp))
-            StatusRow(if (fa) "اعلان‌ها" else "Notifications", if (fa) "برای نمایش وضعیت فعالیت پس‌زمینه" else "Needed for supported background service notices", notificationsGranted, accent)
+            StatusRow(if (fa) "اعلان‌ها" else "Notifications", if (fa) "برای نمایش وضعیت فعالیت پس‌زمینه" else "Needed for supported background service notices", notificationsGranted, accent, fa)
             Spacer(Modifier.height(12.dp))
-            StatusRow(if (fa) "بهینه‌سازی باتری" else "Battery optimization", if (fa) "حالت بدون محدودیت به پایداری کمک می‌کند" else "Unrestricted mode helps reliability", batteryUnrestricted, accent)
+            StatusRow(if (fa) "بهینه‌سازی باتری" else "Battery optimization", if (fa) "حالت بدون محدودیت به پایداری کمک می‌کند" else "Unrestricted mode helps reliability", batteryUnrestricted, accent, fa)
             Spacer(Modifier.height(12.dp))
-            StatusRow(if (fa) "دوربین" else "Camera", if (fa) "فقط هنگام استفاده از GOLD HAND لازم است" else "Required while using an active GOLD HAND camera session", cameraGranted, accent)
+            StatusRow(if (fa) "دوربین" else "Camera", if (fa) "فقط هنگام استفاده از GOLD HAND لازم است" else "Required while using an active GOLD HAND camera session", cameraGranted, accent, fa)
             Spacer(Modifier.height(16.dp))
             Button(onClick = onActivate, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                 Text(if (fa) "فعال‌سازی مجوزهای دستگاه" else "Activate on this device", fontWeight = FontWeight.Bold)
@@ -435,16 +439,16 @@ private fun MainScreen(
             Spacer(Modifier.height(8.dp))
             Text(if (fa) "برای دریافت درخواست هنگام خروج از برنامه، اعلان دائمی اندروید فعال می‌ماند. عملکرد پس‌زمینه به محدودیت‌های گوشی وابسته است." else "An ongoing Android notification keeps you informed. Background behavior still depends on Android and device battery policies.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
-        SectionTitle("Privacy & special access", "Only enable what a feature genuinely needs.", accent)
+        SectionTitle(if (fa) "حریم خصوصی و دسترسی‌ها" else "Privacy & special access", if (fa) "فقط دسترسی‌های موردنیاز قابلیت‌ها را فعال کنید." else "Only enable what a feature genuinely needs.", accent)
         SurfaceCard(surface) {
-            StatusRow("Accessibility service", "Not required by the current GOLD SHARE features", true, accent)
+            StatusRow(if (fa) "سرویس دسترس‌پذیری" else "Accessibility service", if (fa) "برای قابلیت‌های فعلی لازم نیست" else "Not required by the current GOLD SHARE features", true, accent, fa)
             Spacer(Modifier.height(10.dp))
-            StatusRow("Display over other apps", "Not required for nearby file transfer", true, accent)
+            StatusRow(if (fa) "نمایش روی برنامه‌های دیگر" else "Display over other apps", if (fa) "برای انتقال فایل نزدیک لازم نیست" else "Not required for nearby file transfer", true, accent, fa)
             Spacer(Modifier.height(10.dp))
             Text("GOLD SHARE does not ask for Accessibility or overlay access. Android permission prompts, camera access, notifications and battery settings remain under your control.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
-        SectionTitle("Xiaomi / HyperOS", "Extra steps for better background reliability.", accent)
+        SectionTitle(if (fa) "شیائومی / هایپر‌اواس" else "Xiaomi / HyperOS", if (fa) "تنظیمات تکمیلی برای پایداری بیشتر در پس‌زمینه." else "Extra steps for better background reliability.", accent)
         SurfaceCard(surface) {
             Text("On Xiaomi phones, battery and auto-start controls may be managed separately by HyperOS. These settings vary by device and software version.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
@@ -453,20 +457,20 @@ private fun MainScreen(
             OutlinedButton(onClick = onAppSettings, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open GOLD SHARE app settings") }
         }
 
-        SectionTitle("Real nearby connection", "Discover another GOLD SHARE device and transfer files.", accent)
+        SectionTitle(if (fa) "اتصال واقعی به دستگاه نزدیک" else "Real nearby connection", if (fa) "یک دستگاه GOLD SHARE دیگر پیدا کنید و فایل بفرستید." else "Discover another GOLD SHARE device and transfer files.", accent)
         SurfaceCard(surface) {
             Text("Connect two Android phones using encrypted peer-to-peer transport. Both users must approve the connection.", color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
             Button(onClick = onOpenTransfer, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Open GOLD SHARE connection", fontWeight = FontWeight.Bold) }
         }
 
-        SectionTitle("Sharing modes", "Each mode asks only for what it needs.", accent)
+        SectionTitle(if (fa) "روش‌های اشتراک‌گذاری" else "Sharing modes", if (fa) "هر قابلیت فقط دسترسی موردنیاز خودش را درخواست می‌کند." else "Each mode asks only for what it needs.", accent)
         SurfaceCard(surface) {
             ModeCard("GOLD DROP", "Discover nearby devices, connect securely and transfer files.", "Set up nearby access", accent, onActivate)
             HorizontalDivider(color = Color.White.copy(alpha = .08f), modifier = Modifier.padding(vertical = 14.dp))
             ModeCard("GOLD HAND", "Present a selected image, video or file with a fist; open your palm on the other phone to complete the handoff.", "Open GOLD HAND", accent, onOpenGoldHand)
         }
-        SectionTitle("GOLD DRAGON", "The brand behind GOLD SHARE.", accent)
+        SectionTitle(if (fa) "گولد دراگون" else "GOLD DRAGON", if (fa) "برند سازنده GOLD SHARE." else "The brand behind GOLD SHARE.", accent)
         SurfaceCard(surface) {
             Image(
                 painter = painterResource(R.drawable.gold_dragon_brand),
@@ -579,7 +583,7 @@ private fun MiniPill(label: String, accent: Color) {
 }
 
 @Composable
-private fun StatusRow(title: String, detail: String, enabled: Boolean, accent: Color) {
+private fun StatusRow(title: String, detail: String, enabled: Boolean, accent: Color, fa: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(if (enabled) Color(0xFF52D69A) else accent.copy(alpha = .8f)))
         Spacer(Modifier.width(11.dp))
@@ -587,7 +591,7 @@ private fun StatusRow(title: String, detail: String, enabled: Boolean, accent: C
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(detail, color = muted, style = MaterialTheme.typography.bodySmall)
         }
-        Text(if (enabled) "Ready" else "Setup", color = if (enabled) Color(0xFF52D69A) else accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Text(if (enabled) (if (fa) "آماده" else "Ready") else (if (fa) "نیازمند تنظیم" else "Setup"), color = if (enabled) Color(0xFF52D69A) else accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
     }
 }
 
