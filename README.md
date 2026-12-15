@@ -1,6 +1,6 @@
-# GOLD DROP
+# GOLD SHARE
 
-GOLD DROP is an Android-first nearby sharing prototype. It is being developed around two experiences:
+GOLD SHARE is the Android sharing app. Its first available transfer mode is **GOLD DROP**, for nearby device-to-device sharing. **GOLD HAND** is a planned second mode and will be developed only after GOLD DROP is complete and tested. It is being developed around two experiences:
 
 - **GOLD TOUCH** — discover a nearby GOLD DROP device and establish a mutually approved connection.
 - **GOLD HAND** — a planned gesture-driven sharing experience. Camera gesture recognition is not implemented yet.
