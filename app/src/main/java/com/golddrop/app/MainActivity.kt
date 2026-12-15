@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
@@ -343,7 +344,7 @@ private fun ColorSwatches(onPick: (Int) -> Unit, backgrounds: Boolean = false) {
     val colors = if (backgrounds) listOf(0xFF08090C, 0xFF071321, 0xFF071712, 0xFF140D20, 0xFF1B0B11, 0xFF101318, 0xFF211A12) else listOf(0xFFFFC45B, 0xFF65BDFF, 0xFF55D6A4, 0xFFC19AFF, 0xFFFF788D, 0xFF7BE2E5, 0xFFE9A68D, 0xFFD8DEE9, 0xFFFFFFFF)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 9.dp)) {
         items(colors) { value ->
-            Box(Modifier.size(35.dp).clip(CircleShape).background(Color(value)).border(1.dp, Color.White.copy(alpha = .18f), CircleShape).clickable { onPick(value.toInt()) })
+            Box(Modifier.size(35.dp).clip(CircleShape).background(Color(value.toInt())).border(1.dp, Color.White.copy(alpha = .18f), CircleShape).clickable { onPick(value.toInt()) })
         }
     }
 }
