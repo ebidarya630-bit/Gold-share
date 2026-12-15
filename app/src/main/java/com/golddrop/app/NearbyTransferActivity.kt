@@ -344,6 +344,7 @@ private class GoldDropNearbyManager(private val context: Context) {
     private val pendingFiles = ConcurrentHashMap<Long, Payload>()
     private val fileNames = ConcurrentHashMap<Long, String>()
     private val completedFiles = ConcurrentHashMap<Long, Payload>()
+    private val completedPayloadIds = ConcurrentHashMap.newKeySet<Long>()
     private val connected = ConcurrentHashMap.newKeySet<String>()
     private val endpointNames = ConcurrentHashMap<String, String>()
     private val outgoingNames = ConcurrentHashMap<Long, String>()
@@ -379,6 +380,7 @@ private class GoldDropNearbyManager(private val context: Context) {
                 Payload.Type.FILE -> {
                     pendingFiles[payload.id] = payload
                     activePayloadIds.add(payload.id)
+                    if (completedPayloadIds.remove(payload.id)) completedFiles[payload.id] = payload
                     finishFileIfReady(payload.id)
                 }
                 else -> Unit
@@ -396,13 +398,18 @@ private class GoldDropNearbyManager(private val context: Context) {
                 listener?.onProgress(name, percent, incoming = incomingName != null)
             } else if (update.status == PayloadTransferUpdate.Status.SUCCESS) {
                 activePayloadIds.remove(update.payloadId)
-                if (payload?.type == Payload.Type.FILE) {
+                if (outgoingNames.containsKey(update.payloadId)) {
+                    finishOutgoing(update.payloadId, true)
+                } else if (payload?.type == Payload.Type.FILE) {
                     completedFiles[update.payloadId] = payload
                     finishFileIfReady(update.payloadId)
+                } else {
+                    completedPayloadIds.add(update.payloadId)
+                    if (completedPayloadIds.size > 256) completedPayloadIds.clear()
                 }
-                if (outgoingNames.containsKey(update.payloadId)) finishOutgoing(update.payloadId, true)
             } else if (update.status == PayloadTransferUpdate.Status.FAILURE || update.status == PayloadTransferUpdate.Status.CANCELED) {
                 activePayloadIds.remove(update.payloadId)
+                completedPayloadIds.remove(update.payloadId)
                 if (outgoingNames.containsKey(update.payloadId)) finishOutgoing(update.payloadId, false)
                 fileNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, true, false) }
                 listener?.onStatus("File transfer failed or was canceled.")
@@ -610,6 +617,10 @@ private class GoldDropNearbyManager(private val context: Context) {
         client.stopDiscovery()
         client.stopAllEndpoints()
         activePayloadIds.clear()
+        completedPayloadIds.clear()
+        completedFiles.clear()
+        pendingFiles.clear()
+        fileNames.clear()
         synchronized(outgoingQueue) { outgoingQueue.clear(); queueRunning = false }
         outgoingNames.clear()
         outgoingDescriptors.values.forEach { runCatching { it.close() } }
