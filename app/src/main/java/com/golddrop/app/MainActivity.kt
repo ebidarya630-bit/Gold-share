@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                statusText = if (granted) "Camera permission is ready for an active GOLD HAND · COMING LATER session." else "Camera permission was not granted. You can enable it in Android settings."
+                statusText = if (granted) "Camera permission is ready for an active GOLD HAND session." else "Camera permission was not granted. You can enable it in Android settings."
                 refreshKey++
             }
             val permissionsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
                         onBackgroundDiscover = { startBackgroundPresence(GoldDropPresenceService.ACTION_DISCOVER) },
                         onStopBackground = { stopBackgroundPresence() },
                         onCamera = {
-                            if (cameraGranted) statusText = "Camera is already allowed. GOLD HAND · COMING LATER will use it only during an active session."
+                            if (cameraGranted) statusText = "Camera is already allowed. GOLD HAND uses the camera only during an active session."
                             else cameraLauncher.launch(Manifest.permission.CAMERA)
                         },
                         onBattery = { openBatterySettings() },
@@ -410,7 +410,7 @@ private fun MainScreen(
 
         SectionTitle("Sharing modes", "Each mode asks only for what it needs.", accent)
         SurfaceCard(surface) {
-            ModeCard("GOLD TOUCH", "Discover a nearby device with Bluetooth LE.", "Set up nearby access", accent, onActivate)
+            ModeCard("GOLD DROP", "Discover nearby devices, connect securely and transfer files.", "Set up nearby access", accent, onActivate)
             HorizontalDivider(color = Color.White.copy(alpha = .08f), modifier = Modifier.padding(vertical = 14.dp))
             ModeCard("GOLD HAND", "Present a selected image, video or file with a fist; open your palm on the other phone to complete the handoff.", "Open GOLD HAND", accent, onOpenGoldHand)
         }
