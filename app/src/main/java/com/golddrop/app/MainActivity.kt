@@ -14,6 +14,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -75,6 +77,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val cameraLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                permissionMessage = if (granted) "Camera access enabled. GOLD HAND can use it only during an active session." else "Camera access was declined. Allow it in Android Settings to use GOLD HAND."
+            }
+
             val permissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestMultiplePermissions()
             ) { results ->
@@ -109,7 +117,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = scheme) {
                 Scaffold(containerColor = scheme.background) { padding ->
                     Column(
-                        Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 16.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 20.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -222,7 +230,31 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Text("Camera access is requested only when you start GOLD HAND. Android does not allow apps to silently grant permissions or bypass battery controls.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        Spacer(Modifier.height(22.dp))
+                        Text("Sharing modes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp))
+                        Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant), shape = RoundedCornerShape(20.dp)) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("GOLD TOUCH", fontWeight = FontWeight.Bold, color = accent)
+                                Text("Prepare nearby Bluetooth discovery.", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(8.dp))
+                                Button(onClick = { activateOnDevice() }, modifier = Modifier.fillMaxWidth()) { Text("Set up GOLD TOUCH") }
+                                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Color.White.copy(alpha = .10f))
+                                Text("GOLD HAND", fontWeight = FontWeight.Bold, color = accent)
+                                Text("Camera access is requested only when you choose to start gesture detection.", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        val granted = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                                        if (granted) permissionMessage = "Camera access is already enabled. Gesture detection will run only in an active session."
+                                        else cameraLauncher.launch(Manifest.permission.CAMERA)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Set up GOLD HAND") }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Android keeps final control of permissions and background restrictions. GOLD DROP cannot silently grant access or guarantee always-on discovery when the system restricts background activity.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                 }
             }
