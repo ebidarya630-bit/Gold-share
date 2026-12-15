@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.sin
+import kotlin.math.cos
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -152,7 +153,9 @@ class NearbyTransferActivity : ComponentActivity() {
                     Text("GOLD DROP  ·  NEARBY SHARING", style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(14.dp))
                     ConnectionWave(connected = connectedId != null, accent = gold)
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(8.dp))
+                    GoldRadar(peerCount = peers.size, connected = connectedId != null, accent = gold)
+                    Spacer(Modifier.height(10.dp))
                     Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.padding(16.dp)) {
                             Text(status, color = Color.White, style = MaterialTheme.typography.bodyMedium)
@@ -594,5 +597,58 @@ private fun ConnectionWave(connected: Boolean, accent: Color) {
             radius = if (connected) 4.dp.toPx() else 2.dp.toPx(),
             center = Offset(w / 2f, headY.coerceIn(2.dp.toPx(), h - 2.dp.toPx()))
         )
+    }
+}
+
+
+@Composable
+private fun GoldRadar(peerCount: Int, connected: Boolean, accent: Color) {
+    val transition = rememberInfiniteTransition(label = "goldRadar")
+    val sweep by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radarSweep"
+    )
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("GOLD RADAR", color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp)
+            Spacer(Modifier.width(8.dp))
+            Text("$peerCount NEARBY", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+        }
+        Canvas(Modifier.fillMaxWidth().height(132.dp)) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.height * .43f
+            for (ring in 1..3) {
+                drawCircle(
+                    color = accent.copy(alpha = if (connected) .25f else .13f),
+                    radius = radius * ring / 3f,
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+            drawLine(
+                color = accent.copy(alpha = .65f),
+                start = center,
+                end = Offset(center.x + cos(sweep) * radius, center.y + sin(sweep) * radius),
+                strokeWidth = 2.dp.toPx()
+            )
+            drawCircle(color = accent.copy(alpha = .10f), radius = radius * .32f, center = center)
+            drawCircle(color = accent, radius = 4.dp.toPx(), center = center)
+            val positions = listOf(
+                Offset(.22f, .34f), Offset(.76f, .27f), Offset(.68f, .76f),
+                Offset(.31f, .72f), Offset(.50f, .16f), Offset(.86f, .55f)
+            )
+            positions.take(peerCount.coerceAtMost(positions.size)).forEachIndexed { index, point ->
+                val pointRadius = 3.5.dp.toPx()
+                val x = size.width * point.x
+                val y = size.height * point.y
+                drawCircle(color = accent.copy(alpha = .18f), radius = pointRadius * 2.8f, center = Offset(x, y))
+                drawCircle(color = accent, radius = pointRadius, center = Offset(x, y))
+            }
+        }
     }
 }
