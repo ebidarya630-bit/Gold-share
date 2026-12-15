@@ -45,9 +45,9 @@ Gesture recognition runs on-device after the MediaPipe model is downloaded and c
 
 ## Build
 
-GitHub Actions builds the Android debug APK on pushes and pull requests to `main`.
+GitHub Actions builds both debug and release APKs on pushes and pull requests to `main`. The release APK is signed only when all four signing secrets are configured; otherwise CI produces an unsigned release APK for validation.
 
-Open the **Actions** tab in this repository, select the latest **Android build** run, and download the `GOLD-SHARE-GOLD-DROP-debug` artifact after the run succeeds.
+Open the **Actions** tab in this repository, select the latest **Android build** run, and download the `GOLD-SHARE-Android-APKs` artifact after the run succeeds.
 
 ## Release-readiness checklist
 
@@ -61,3 +61,17 @@ A successful CI build is not the same as a production release. Before publishing
 - Battery use, privacy disclosures, accessibility, localization, and release signing.
 
 GOLD DROP remains the primary mode. GOLD HAND is an additional transfer experience and must not compromise GOLD DROP stability.
+
+
+## Release signing setup
+
+Configure these GitHub Actions repository secrets before expecting an installable signed release APK:
+
+- ANDROID_KEYSTORE_BASE64: Base64-encoded private release keystore.
+- ANDROID_KEYSTORE_PASSWORD: Keystore password.
+- ANDROID_KEY_ALIAS: Signing key alias.
+- ANDROID_KEY_PASSWORD: Key password.
+
+Never commit the keystore or passwords to the repository. Keep an offline backup of the keystore and its passwords: future updates must be signed with the same key. If the key is lost, Android will not accept an in-place update signed with a different key.
+
+The workflow verifies the signature when signing secrets are present. Without them, the release output is unsigned and is not suitable for distribution as the final app.
