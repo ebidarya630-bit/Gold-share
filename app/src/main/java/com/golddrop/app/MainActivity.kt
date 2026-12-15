@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity() {
             var showCustom by remember { mutableStateOf(false) }
             var showIntro by remember { mutableStateOf(true) }
             var refreshKey by remember { mutableIntStateOf(0) }
+            var language by remember { mutableStateOf(prefs.getString("language", "en") ?: "en") }
+            var dropEnabled by remember { mutableStateOf(getSharedPreferences("gold_drop_background", MODE_PRIVATE).getBoolean("enabled", false)) }
             var statusText by remember { mutableStateOf("Your device setup is ready to check.") }
             var bootVideoUri by remember { mutableStateOf(prefs.getString("boot_video_uri", null)?.let(Uri::parse)) }
 
@@ -153,6 +155,7 @@ class MainActivity : ComponentActivity() {
             }
 
             fun startBackgroundPresence(action: String) {
+                dropEnabled = true
                 val required = buildList {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         add(Manifest.permission.BLUETOOTH_SCAN)
@@ -182,7 +185,8 @@ class MainActivity : ComponentActivity() {
 
             fun stopBackgroundPresence() {
                 startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_STOP))
-                statusText = "Background presence stop requested."
+                dropEnabled = false
+                statusText = "GOLD DROP has been turned off."
             }
             fun openBatterySettings() {
                 val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
@@ -230,6 +234,16 @@ class MainActivity : ComponentActivity() {
                         nearbyGranted = nearbyGranted, cameraGranted = cameraGranted,
                         notificationsGranted = notificationsGranted, batteryUnrestricted = batteryUnrestricted,
                         statusText = statusText, refreshKey = refreshKey,
+                        language = language, dropEnabled = dropEnabled,
+                        onToggleLanguage = {
+                            language = if (language == "en") "fa" else "en"
+                            prefs.edit().putString("language", language).apply()
+                            refreshKey++
+                        },
+                        onToggleDrop = { enabled ->
+                            if (enabled) startBackgroundPresence(GoldDropPresenceService.ACTION_ADVERTISE)
+                            else stopBackgroundPresence()
+                        },
                         onActivate = { requestNearby() },
                         onBackgroundAdvertise = { startBackgroundPresence(GoldDropPresenceService.ACTION_ADVERTISE) },
                         onBackgroundDiscover = { startBackgroundPresence(GoldDropPresenceService.ACTION_DISCOVER) },
@@ -242,7 +256,7 @@ class MainActivity : ComponentActivity() {
                         onXiaomi = { openXiaomiAutostart() },
                         onAppSettings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
                         onRefresh = { refreshKey++; statusText = "Device permissions and battery status refreshed." },
-                        onOpenTransfer = { startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_STOP)); startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) },
+                        onOpenTransfer = { startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_PAUSE_FOR_FOREGROUND)); startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) },
                         onOpenGoldHand = { startActivity(Intent(this@MainActivity, GoldHandActivity::class.java)) }
                     )
                     AnimatedVisibility(visible = showIntro) {
@@ -263,11 +277,13 @@ private fun MainScreen(
     onCustomAccent: (Int) -> Unit, onCustomBackground: (Int) -> Unit,
     customAccent: Int, customBackground: Int,
     nearbyGranted: Boolean, cameraGranted: Boolean, notificationsGranted: Boolean, batteryUnrestricted: Boolean,
-    statusText: String, refreshKey: Int, onActivate: () -> Unit,
+    statusText: String, refreshKey: Int, language: String, dropEnabled: Boolean,
+    onToggleLanguage: () -> Unit, onToggleDrop: (Boolean) -> Unit, onActivate: () -> Unit,
     onBackgroundAdvertise: () -> Unit, onBackgroundDiscover: () -> Unit, onStopBackground: () -> Unit,
     onCamera: () -> Unit,
     onBattery: () -> Unit, onXiaomi: () -> Unit, onAppSettings: () -> Unit, onRefresh: () -> Unit, onOpenTransfer: () -> Unit, onOpenGoldHand: () -> Unit
 ) {
+    val fa = language == "fa"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -275,7 +291,10 @@ private fun MainScreen(
                 Text("A GOLD DRAGON BRAND", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                 Text("A little closer. A lot more connected.", color = muted, style = MaterialTheme.typography.bodySmall)
             }
-            Image(painter = painterResource(R.drawable.gold_share_logo), contentDescription = "GOLD SHARE app logo", modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, accent.copy(alpha = .55f), RoundedCornerShape(16.dp)))
+            Column(horizontalAlignment = Alignment.End) {
+                Image(painter = painterResource(R.drawable.gold_share_logo), contentDescription = "GOLD SHARE app logo", modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, accent.copy(alpha = .55f), RoundedCornerShape(16.dp)))
+                TextButton(onClick = onToggleLanguage) { Text(if (fa) "English" else "فارسی") }
+            }
         }
         Spacer(Modifier.height(24.dp))
         Box(
@@ -290,8 +309,8 @@ private fun MainScreen(
                 Text("Discover nearby phones, connect securely, then send or receive files.", color = muted, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniPill("GOLD DROP · ACTIVE", accent)
-                    MiniPill("GOLD HAND · GESTURE MODE", accent)
+                    MiniPill(if (fa) "گلد دراپ" else "GOLD DROP", accent)
+                    MiniPill(if (fa) "گلد هند · حرکتی" else "GOLD HAND · GESTURE MODE", accent)
                 }
             }
         }
@@ -371,33 +390,36 @@ private fun MainScreen(
             Text("Choose a short video. It plays muted during startup and the selection is saved on this device. Some cloud-only items may not remain available offline.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
-        SectionTitle("Device activation", "A guided setup, with you in control.", accent)
+        SectionTitle(if (fa) "راه‌اندازی دستگاه" else "Device activation", if (fa) "راه‌اندازی مرحله‌به‌مرحله با کنترل شما." else "A guided setup, with you in control.", accent)
         SurfaceCard(surface) {
-            StatusRow("Nearby devices", "Bluetooth discovery permissions", nearbyGranted, accent)
+            StatusRow(if (fa) "دستگاه‌های نزدیک" else "Nearby devices", if (fa) "مجوزهای شناسایی بلوتوث" else "Bluetooth discovery permissions", nearbyGranted, accent)
             Spacer(Modifier.height(12.dp))
-            StatusRow("Notifications", "Needed for supported background service notices", notificationsGranted, accent)
+            StatusRow(if (fa) "اعلان‌ها" else "Notifications", if (fa) "برای نمایش وضعیت فعالیت پس‌زمینه" else "Needed for supported background service notices", notificationsGranted, accent)
             Spacer(Modifier.height(12.dp))
-            StatusRow("Battery optimization", "Unrestricted mode helps reliability", batteryUnrestricted, accent)
+            StatusRow(if (fa) "بهینه‌سازی باتری" else "Battery optimization", if (fa) "حالت بدون محدودیت به پایداری کمک می‌کند" else "Unrestricted mode helps reliability", batteryUnrestricted, accent)
             Spacer(Modifier.height(12.dp))
-            StatusRow("Camera", "Required while using an active GOLD HAND camera session", cameraGranted, accent)
+            StatusRow(if (fa) "دوربین" else "Camera", if (fa) "فقط هنگام استفاده از GOLD HAND لازم است" else "Required while using an active GOLD HAND camera session", cameraGranted, accent)
             Spacer(Modifier.height(16.dp))
             Button(onClick = onActivate, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-                Text("Activate on this device", fontWeight = FontWeight.Bold)
+                Text(if (fa) "فعال‌سازی مجوزهای دستگاه" else "Activate on this device", fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Refresh device status") }
+            OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text(if (fa) "به‌روزرسانی وضعیت دستگاه" else "Refresh device status") }
             Text(statusText, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
         }
 
 
-        SectionTitle("GOLD DROP background mode", "Keep nearby discovery available when you leave the app.", accent)
+        SectionTitle(if (fa) "روشن/خاموش GOLD DROP" else "GOLD DROP power", if (fa) "با یک کلید، حالت نزدیک را روشن یا خاموش کن." else "Turn nearby mode on or off with one switch.", accent)
         SurfaceCard(surface) {
-            Text("Choose one background mode. GOLD SHARE will show an ongoing Android notification with a Stop action. You can leave the app; the service keeps the selected Nearby mode active while Android allows it.", color = muted, style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onBackgroundAdvertise, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Stay discoverable in background") }
-            OutlinedButton(onClick = onBackgroundDiscover, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Search in background") }
-            OutlinedButton(onClick = onStopBackground, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Stop background connection") }
-            Text("When a request arrives, accept or decline it from the notification. After acceptance, incoming files can be received while the app screen is closed. Sending a file still requires selecting it in GOLD SHARE first.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (dropEnabled) (if (fa) "روشن است" else "ON") else (if (fa) "خاموش است" else "OFF"), fontWeight = FontWeight.Bold, color = if (dropEnabled) Color(0xFF52D69A) else muted)
+                    Text(if (fa) "در حالت روشن، گوشی‌های دیگر می‌توانند این دستگاه را پیدا کنند." else "When enabled, nearby GOLD SHARE phones can discover this device.", color = muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = dropEnabled, onCheckedChange = onToggleDrop)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(if (fa) "برای دریافت درخواست هنگام خروج از برنامه، اعلان دائمی اندروید فعال می‌ماند. عملکرد پس‌زمینه به محدودیت‌های گوشی وابسته است." else "An ongoing Android notification keeps you informed. Background behavior still depends on Android and device battery policies.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
         SectionTitle("Privacy & special access", "Only enable what a feature genuinely needs.", accent)
         SurfaceCard(surface) {
