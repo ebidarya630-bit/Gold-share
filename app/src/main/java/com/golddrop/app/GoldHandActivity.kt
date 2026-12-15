@@ -102,7 +102,14 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
     val selectedUris = remember { mutableStateListOf<Uri>().apply { addAll(initialUris) } }
     val peers = remember { mutableStateListOf<HandPeer>() }
-    val received = remember { mutableStateListOf<HandReceivedFile>() }
+    val received = remember {
+        mutableStateListOf<HandReceivedFile>().apply {
+            val folder = File(context.getExternalFilesDir(null), "GoldHandReceived")
+            folder.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }?.forEach { file ->
+                add(HandReceivedFile(file, java.net.URLConnection.guessContentTypeFromName(file.name) ?: "application/octet-stream"))
+            }
+        }
+    }
     var status by remember { mutableStateOf("Choose a file or share one here from Gallery, Photos, Files or another app.") }
     var role by remember { mutableStateOf("NONE") }
     var connectedId by remember { mutableStateOf<String?>(null) }
