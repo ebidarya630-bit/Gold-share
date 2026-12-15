@@ -133,6 +133,19 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
     val incomingPayloads = remember { ConcurrentHashMap<Long, Payload>() }
     val completedPayloads = remember { ConcurrentHashMap.newKeySet<Long>() }
     var pendingSave by remember { mutableStateOf<HandReceivedFile?>(null) }
+    val transferHistory = remember {
+        mutableStateListOf<String>().apply {
+            addAll(context.getSharedPreferences("gold_hand_history", android.content.Context.MODE_PRIVATE)
+                .getString("items", "").orEmpty().lines().filter { it.isNotBlank() }.take(30))
+        }
+    }
+    fun recordHistory(entry: String) {
+        transferHistory.add(0, entry)
+        while (transferHistory.size > 30) transferHistory.removeAt(transferHistory.lastIndex)
+        context.getSharedPreferences("gold_hand_history", android.content.Context.MODE_PRIVATE)
+            .edit().putString("items", transferHistory.joinToString("\n")).apply()
+    }
+    val outgoingNames = remember { ConcurrentHashMap<Long, String>() }
 
     val nearbyPermissions = remember {
         buildList {
@@ -194,6 +207,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
         fileReadyAnimation = false
         outgoing.values.forEach { runCatching { it.close() } }
         outgoing.clear()
+        outgoingNames.clear()
         status = "GOLD HAND session ended."
     }
 
@@ -232,6 +246,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             }
             context.contentResolver.delete(uri, null, null)
             received.add(0, HandReceivedFile(destination, metadata.second))
+            recordHistory("Received · ${destination.name}")
             status = "Received: ${destination.name}. Choose Open, Save or Share."
             incomingPayloads.remove(id)
             incomingNames.remove(id)
@@ -278,14 +293,19 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                                                 val mime = (context.contentResolver.getType(uri) ?: "application/octet-stream").replace("|", "_").replace("\n", "_").replace("\r", "_")
                                                 val filePayload = Payload.fromFile(pfd)
                                                 outgoing[filePayload.id] = pfd
+                                                outgoingNames[filePayload.id] = name
                                                 val metadata = Payload.fromBytes("GHFILE|${filePayload.id}|$name|$mime".toByteArray(Charsets.UTF_8))
                                                 client.sendPayload(endpointId, metadata).addOnFailureListener {
                                                     client.cancelPayload(filePayload.id)
                                                     outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
+                                                    outgoingNames.remove(filePayload.id)
+                                                    recordHistory("Failed · $name")
                                                     transferMessage = "Could not send file details: ${it.localizedMessage}"
                                                 }
                                                 client.sendPayload(endpointId, filePayload).addOnFailureListener {
                                                     outgoing.remove(filePayload.id)?.let { fd -> runCatching { fd.close() } }
+                                                    outgoingNames.remove(filePayload.id)
+                                                    recordHistory("Failed · $name")
                                                     transferMessage = "File send failed: ${it.localizedMessage}"
                                                 }
                                             } catch (error: Exception) {
@@ -308,14 +328,20 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                 when (update.status) {
                     PayloadTransferUpdate.Status.IN_PROGRESS -> transferMessage = "Transferring · ${update.bytesTransferred} / ${update.totalBytes} bytes"
                     PayloadTransferUpdate.Status.SUCCESS -> {
-                        outgoing.remove(update.payloadId)?.close()
-                        if (incomingPayloads.containsKey(update.payloadId)) {
+                        outgoing.remove(update.payloadId)?.let { runCatching { it.close() } }
+                        val sentName = outgoingNames.remove(update.payloadId)
+                        if (sentName != null) {
+                            recordHistory("Sent · $sentName")
+                            transferMessage = "Sent successfully: $sentName"
+                        } else if (incomingPayloads.containsKey(update.payloadId)) {
                             completedPayloads.add(update.payloadId)
                             finishIncoming(update.payloadId)
-                        } else transferMessage = "Sent successfully."
+                        }
                     }
                     PayloadTransferUpdate.Status.FAILURE, PayloadTransferUpdate.Status.CANCELED -> {
-                        outgoing.remove(update.payloadId)?.close()
+                        outgoing.remove(update.payloadId)?.let { runCatching { it.close() } }
+                        val failedName = outgoingNames.remove(update.payloadId)
+                        if (failedName != null) recordHistory("Failed · $failedName")
                         transferMessage = "Transfer failed or was canceled."
                     }
                     else -> Unit
@@ -614,6 +640,17 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                                 val share = Intent(Intent.ACTION_SEND).setType(item.mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 context.startActivity(Intent.createChooser(share, "Share with…"))
                             }) { Text("Share", color = handGold) }
+                        }
+                    }
+                }
+            }
+
+            if (transferHistory.isNotEmpty()) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = handPanel), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("GOLD HAND HISTORY", color = handGold, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
+                        transferHistory.take(6).forEach { entry ->
+                            Text(entry, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
                         }
                     }
                 }
