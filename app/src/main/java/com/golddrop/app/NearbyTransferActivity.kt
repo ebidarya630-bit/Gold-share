@@ -369,16 +369,17 @@ private class GoldDropNearbyManager(private val context: Context) {
         try {
             val input = context.contentResolver.openInputStream(uri) ?: error("Received file is unavailable")
             val folder = File(context.getExternalFilesDir(null), "Received").apply { mkdirs() }
-            target = File(folder, safeName)
+            var destination = File(folder, safeName)
             var suffix = 1
-            while (target.exists()) {
+            while (destination.exists()) {
                 val base = safeName.substringBeforeLast('.', safeName)
                 val ext = safeName.substringAfterLast('.', "")
-                target = File(folder, if (ext.isBlank()) "$base ($suffix)" else "$base ($suffix).$ext")
+                destination = File(folder, if (ext.isBlank()) "$base ($suffix)" else "$base ($suffix).$ext")
                 suffix++
             }
+            target = destination
             input.use { source ->
-                FileOutputStream(target).use { output ->
+                FileOutputStream(destination).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
                     while (true) {
@@ -394,8 +395,8 @@ private class GoldDropNearbyManager(private val context: Context) {
             completedFiles.remove(id)
             pendingFiles.remove(id)
             fileNames.remove(id)
-            listener?.onReceived(target)
-            listener?.onTransferFinished(target.name, true, true)
+            listener?.onReceived(destination)
+            listener?.onTransferFinished(destination.name, true, true)
         } catch (error: Exception) {
             target?.delete()
             completedFiles.remove(id)
