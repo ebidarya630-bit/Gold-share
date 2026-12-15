@@ -113,6 +113,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
     var modelLoading by remember { mutableStateOf(true) }
     var modelError by remember { mutableStateOf("") }
     var cameraGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    var cameraSessionActive by remember { mutableStateOf(false) }
     var nearbyGranted by remember { mutableStateOf(false) }
     var remoteReady by remember { mutableStateOf(false) }
     var localGesture by remember { mutableStateOf("No hand detected") }
@@ -180,6 +181,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
         pendingId = null
         peers.clear()
         role = "NONE"
+        cameraSessionActive = false
         remoteReady = false
         fileReadyAnimation = false
         status = "GOLD HAND session ended."
@@ -363,8 +365,9 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
     val cameraPreview = remember {
         PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
     }
-    DisposableEffect(cameraGranted, modelReady, recognizer, role) {
-        if (cameraGranted && modelReady && recognizer != null && role != "NONE") {
+    DisposableEffect(cameraGranted, modelReady, recognizer, cameraSessionActive) {
+        val gestureEngine = recognizer
+        if (cameraGranted && modelReady && gestureEngine != null && cameraSessionActive) {
             val providerFuture = ProcessCameraProvider.getInstance(context)
             val listener = Runnable {
                 try {
@@ -378,12 +381,12 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                     var lastEvent = 0L
                     analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                         try {
-                            val mediaImage = imageProxy.image ?: return@setAnalyzer
+                            if (imageProxy.image == null) return@setAnalyzer
                             val bitmap = imageProxy.toBitmap()
                             val mpImage = BitmapImageBuilder(bitmap).build()
                             val timestamp = imageProxy.imageInfo.timestamp / 1_000_000L
                             val processing = ImageProcessingOptions.builder().setRotationDegrees(imageProxy.imageInfo.rotationDegrees).build()
-                            val result = recognizer!!.recognizeForVideo(mpImage, processing, timestamp)
+                            val result = gestureEngine.recognizeForVideo(mpImage, processing, timestamp)
                             mpImage.close()
                             val category = result.gestures().firstOrNull()?.firstOrNull()
                             val gesture = if (category != null && category.score() >= 0.65f) category.categoryName() else ""
@@ -419,7 +422,6 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             providerFuture.addListener(listener, ContextCompat.getMainExecutor(context))
             onDispose {
                 runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
-                cameraExecutor.shutdown()
             }
         } else onDispose { }
     }
@@ -430,8 +432,12 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             client.stopDiscovery()
             client.stopAllEndpoints()
             outgoing.values.forEach { runCatching { it.close() } }
-            recognizer?.close()
         }
+    }
+
+    DisposableEffect(recognizer) {
+        val activeRecognizer = recognizer
+        onDispose { activeRecognizer?.close() }
     }
 
     val scale by animateFloatAsState(if (fileReadyAnimation) 0.82f else 1f, label = "file-present")
@@ -463,6 +469,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     role = "SEND"
+                    cameraSessionActive = true
                     remoteReady = false
                     fileReadyAnimation = false
                     if (selectedUris.isEmpty()) status = "Choose a file first, then prepare to send."
@@ -474,6 +481,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                 }, modifier = Modifier.weight(1f)) { Text("Prepare to send") }
                 OutlinedButton(onClick = {
                     role = "RECEIVE"
+                    cameraSessionActive = true
                     remoteReady = false
                     if (!cameraGranted || !nearbyGranted) { requestPermissions(); status = "Grant camera and nearby permissions first." }
                     else client.startDiscovery(GOLD_HAND_SERVICE_ID, object : EndpointDiscoveryCallback() {
@@ -525,7 +533,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(22.dp)).background(handPanel), contentAlignment = Alignment.Center) {
-                if (cameraGranted && modelReady && role != "NONE") {
+                if (cameraGranted && modelReady && cameraSessionActive) {
                     AndroidView(factory = { cameraPreview }, modifier = Modifier.fillMaxSize())
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .65f)).padding(12.dp)) {
                         Text("LIVE HAND DETECTION", color = handGold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
