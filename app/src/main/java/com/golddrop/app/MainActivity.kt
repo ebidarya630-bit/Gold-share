@@ -99,6 +99,14 @@ class MainActivity : ComponentActivity() {
             var dropEnabled by remember { mutableStateOf(getSharedPreferences("gold_drop_background", MODE_PRIVATE).getBoolean("enabled", false)) }
             var dropMode by remember { mutableStateOf(getSharedPreferences("gold_drop_background", MODE_PRIVATE).getString("mode", GoldDropPresenceService.ACTION_ADVERTISE) ?: GoldDropPresenceService.ACTION_ADVERTISE) }
             var statusText by remember { mutableStateOf("Your device setup is ready to check.") }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    val backgroundState = getSharedPreferences("gold_drop_background", MODE_PRIVATE)
+                    dropEnabled = backgroundState.getBoolean("enabled", false)
+                    dropMode = backgroundState.getString("mode", GoldDropPresenceService.ACTION_ADVERTISE) ?: GoldDropPresenceService.ACTION_ADVERTISE
+                    delay(1500)
+                }
+            }
             var bootVideoUri by remember { mutableStateOf(prefs.getString("boot_video_uri", null)?.let(Uri::parse)) }
 
             LaunchedEffect(showIntro) { if (showIntro) { delay(2600); showIntro = false } }
@@ -146,6 +154,8 @@ class MainActivity : ComponentActivity() {
                         statusText = "Nearby permissions are enabled."
                     }
                 } else {
+                    dropEnabled = false
+                    getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
                     statusText = "Some permissions are still off. GOLD DROP was not started."
                 }
                 refreshKey++
@@ -173,6 +183,8 @@ class MainActivity : ComponentActivity() {
 
             fun startBackgroundPresence(action: String) {
                 dropEnabled = true
+                getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit()
+                    .putString("mode", action).putBoolean("enabled", true).apply()
                 val required = buildList {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         add(Manifest.permission.BLUETOOTH_SCAN)
@@ -203,6 +215,7 @@ class MainActivity : ComponentActivity() {
             fun stopBackgroundPresence() {
                 startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_STOP))
                 dropEnabled = false
+                getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
                 statusText = "GOLD DROP has been turned off."
             }
             fun openBatterySettings() {
