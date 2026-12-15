@@ -81,6 +81,7 @@ class NearbyTransferActivity : ComponentActivity() {
             var pendingName by remember { mutableStateOf("") }
             var pendingDigits by remember { mutableStateOf("") }
             var connectedId by remember { mutableStateOf<String?>(null) }
+            var pendingSharedUris by remember { mutableStateOf(extractSharedUris(intent)) }
             var selectedPeerId by remember { mutableStateOf<String?>(null) }
             var transferProgress by remember { mutableFloatStateOf(0f) }
             var transferLabel by remember { mutableStateOf("") }
@@ -136,6 +137,11 @@ class NearbyTransferActivity : ComponentActivity() {
                         pendingId = null
                         pendingDigits = ""
                         status = tr("CONNECTED · $name", "متصل شد · $name")
+                        val sharedFiles = pendingSharedUris
+                        if (sharedFiles.isNotEmpty()) {
+                            manager.sendFiles(id, sharedFiles)
+                            pendingSharedUris = emptyList()
+                        }
                     }
                     override fun onDisconnected(id: String) {
                         if (connectedId == id) connectedId = null
@@ -238,11 +244,18 @@ class NearbyTransferActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(pendingSharedUris) {
+                if (pendingSharedUris.isNotEmpty()) prepareAnd("DISCOVER")
+            }
+
             CompositionLocalProvider(LocalLayoutDirection provides if (fa) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             MaterialTheme(colorScheme = darkColorScheme(primary = gold, background = night, surface = panel, onSurface = Color.White, onBackground = Color.White)) {
                 Column(Modifier.fillMaxSize().background(night).padding(20.dp)) {
                     Text("GOLD SHARE", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
                     Text(tr("GOLD DROP  ·  NEARBY SHARING", "گلد دراپ · اشتراک‌گذاری نزدیک"), style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = 2.sp)
+                    if (pendingSharedUris.isNotEmpty()) {
+                        Text(tr("Shared files are ready. Find a nearby phone to send them.", "فایل‌های انتخاب‌شده آماده‌اند. برای ارسال، گوشی نزدیک را پیدا کنید."), color = Color(0xFF62D6A0), style = MaterialTheme.typography.bodySmall)
+                    }
                     Spacer(Modifier.height(14.dp))
                     ConnectionWave(connected = connectedId != null, accent = gold)
                     Spacer(Modifier.height(8.dp))
@@ -427,6 +440,20 @@ class NearbyTransferActivity : ComponentActivity() {
         if (::manager.isInitialized) manager.stop()
         super.onDestroy()
     }
+}
+
+private fun extractSharedUris(intent: Intent): List<Uri> {
+    val result = linkedSetOf<Uri>()
+    intent.data?.let(result::add)
+    intent.clipData?.let { clip ->
+        for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(result::add)
+    }
+    @Suppress("DEPRECATION")
+    when (intent.action) {
+        Intent.ACTION_SEND -> (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)?.let(result::add)
+        Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let(result::addAll)
+    }
+    return result.toList()
 }
 
 private class GoldDropNearbyManager(private val context: Context) {
