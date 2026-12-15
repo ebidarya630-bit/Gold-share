@@ -160,7 +160,8 @@ class MainActivity : ComponentActivity() {
                         onBattery = { openBatterySettings() },
                         onXiaomi = { openXiaomiAutostart() },
                         onAppSettings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
-                        onRefresh = { refreshKey++; statusText = "Device permissions and battery status refreshed." }
+                        onRefresh = { refreshKey++; statusText = "Device permissions and battery status refreshed." },
+                        onOpenTransfer = { startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java)) }
                     )
                     AnimatedVisibility(visible = showIntro) {
                         BootIntro(accent = accent, background = bg)
@@ -179,7 +180,7 @@ private fun MainScreen(
     customAccent: Int, customBackground: Int,
     nearbyGranted: Boolean, cameraGranted: Boolean, notificationsGranted: Boolean, batteryUnrestricted: Boolean,
     statusText: String, refreshKey: Int, onActivate: () -> Unit, onCamera: () -> Unit,
-    onBattery: () -> Unit, onXiaomi: () -> Unit, onAppSettings: () -> Unit, onRefresh: () -> Unit
+    onBattery: () -> Unit, onXiaomi: () -> Unit, onAppSettings: () -> Unit, onRefresh: () -> Unit, onOpenTransfer: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -272,6 +273,13 @@ private fun MainScreen(
             OutlinedButton(onClick = onXiaomi, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open Xiaomi auto-start settings") }
             OutlinedButton(onClick = onBattery, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open Android battery settings") }
             OutlinedButton(onClick = onAppSettings, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open GOLD DROP app settings") }
+        }
+
+        SectionTitle("Real nearby connection", "Discover another GOLD DROP device and transfer files.", accent)
+        SurfaceCard(surface) {
+            Text("Connect two Android phones using encrypted peer-to-peer transport. Both users must approve the connection.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onOpenTransfer, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Open GOLD DROP connection", fontWeight = FontWeight.Bold) }
         }
 
         SectionTitle("Sharing modes", "Each mode asks only for what it needs.", accent)
