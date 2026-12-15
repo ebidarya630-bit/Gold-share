@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                statusText = if (granted) "Camera permission is ready for an active GOLD HAND session." else "Camera permission was not granted. You can enable it in Android settings."
+                statusText = if (granted) (if (language == "fa") "دسترسی دوربین برای استفاده از GOLD HAND آماده است." else "Camera permission is ready for an active GOLD HAND session.") else (if (language == "fa") "دسترسی دوربین تأیید نشد. می‌توانید آن را از تنظیمات اندروید فعال کنید." else "Camera permission was not granted. You can enable it in Android settings.")
                 refreshKey++
             }
             var pendingBackgroundAction by remember { mutableStateOf<String?>(null) }
@@ -148,15 +148,15 @@ class MainActivity : ComponentActivity() {
                     if (action != null) {
                         val serviceIntent = Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(action)
                         runCatching { ContextCompat.startForegroundService(this@MainActivity, serviceIntent) }
-                            .onSuccess { statusText = "Nearby permissions granted. GOLD DROP background mode is starting." }
-                            .onFailure { statusText = "Could not start GOLD DROP: ${it.localizedMessage ?: "system restriction"}" }
+                            .onSuccess { statusText = if (language == "fa") "دسترسی‌ها تأیید شد. حالت پس‌زمینه GOLD DROP در حال شروع است." else "Nearby permissions granted. GOLD DROP background mode is starting." }
+                            .onFailure { statusText = if (language == "fa") "شروع GOLD DROP ناموفق بود: ${it.localizedMessage ?: "محدودیت سیستم"}" else "Could not start GOLD DROP: ${it.localizedMessage ?: "system restriction"}" }
                     } else {
-                        statusText = "Nearby permissions are enabled."
+                        statusText = if (language == "fa") "دسترسی دستگاه‌های نزدیک فعال شد." else "Nearby permissions are enabled."
                     }
                 } else {
                     dropEnabled = false
                     getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
-                    statusText = "Some permissions are still off. GOLD DROP was not started."
+                    statusText = if (language == "fa") "بعضی دسترسی‌ها فعال نشدند؛ GOLD DROP شروع نشد." else "Some permissions are still off. GOLD DROP was not started."
                 }
                 refreshKey++
             }
@@ -202,21 +202,21 @@ class MainActivity : ComponentActivity() {
                 val missing = required.distinct().filter { ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED }
                 if (missing.isNotEmpty()) {
                     pendingBackgroundAction = action
-                    statusText = "Allow the requested permissions. GOLD DROP will start automatically afterward."
+                    statusText = if (language == "fa") "دسترسی‌های خواسته‌شده را تأیید کنید تا GOLD DROP خودکار شروع شود." else "Allow the requested permissions. GOLD DROP will start automatically afterward."
                     permissionsLauncher.launch(missing.toTypedArray())
                     return
                 }
                 val serviceIntent = Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(action)
                 runCatching { ContextCompat.startForegroundService(this@MainActivity, serviceIntent) }
-                    .onSuccess { statusText = "Background presence requested. Use the ongoing notification to stop it." }
-                    .onFailure { statusText = "Could not start background presence: " + (it.localizedMessage ?: "system restriction") }
+                    .onSuccess { statusText = if (language == "fa") "فعال‌سازی حالت پس‌زمینه درخواست شد. برای توقف از اعلان دائمی استفاده کنید." else "Background presence requested. Use the ongoing notification to stop it." }
+                    .onFailure { statusText = if (language == "fa") "شروع حالت پس‌زمینه ناموفق بود: " + (it.localizedMessage ?: "محدودیت سیستم") else "Could not start background presence: " + (it.localizedMessage ?: "system restriction") }
             }
 
             fun stopBackgroundPresence() {
                 startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_STOP))
                 dropEnabled = false
                 getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
-                statusText = "GOLD DROP has been turned off."
+                statusText = if (language == "fa") "GOLD DROP خاموش شد." else "GOLD DROP has been turned off."
             }
             fun openBatterySettings() {
                 val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
@@ -285,13 +285,13 @@ class MainActivity : ComponentActivity() {
                         onBackgroundDiscover = { startBackgroundPresence(GoldDropPresenceService.ACTION_DISCOVER) },
                         onStopBackground = { stopBackgroundPresence() },
                         onCamera = {
-                            if (cameraGranted) statusText = "Camera is already allowed. GOLD HAND uses the camera only during an active session."
+                            if (cameraGranted) statusText = if (language == "fa") "دسترسی دوربین فعال است. GOLD HAND فقط هنگام اجرای نشست از دوربین استفاده می‌کند." else "Camera is already allowed. GOLD HAND uses the camera only during an active session."
                             else cameraLauncher.launch(Manifest.permission.CAMERA)
                         },
                         onBattery = { openBatterySettings() },
                         onXiaomi = { openXiaomiAutostart() },
                         onAppSettings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
-                        onRefresh = { refreshKey++; statusText = "Device permissions and battery status refreshed." },
+                        onRefresh = { refreshKey++; statusText = if (language == "fa") "وضعیت دسترسی‌ها و باتری به‌روزرسانی شد." else "Device permissions and battery status refreshed." },
                         onOpenTransfer = { if (GoldDropPresenceService.isActive) startService(Intent(this@MainActivity, GoldDropPresenceService::class.java).setAction(GoldDropPresenceService.ACTION_PAUSE_FOR_FOREGROUND)); startActivity(Intent(this@MainActivity, NearbyTransferActivity::class.java).putExtra("wave_style", waveStyle)) },
                         onOpenGoldHand = { startActivity(Intent(this@MainActivity, GoldHandActivity::class.java)) }
                     )
