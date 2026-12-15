@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090a0d"><title>GOLD DROP — Connection Lab</title>
+<style>
+:root{--bg:#08090c;--panel:#11141a;--panel2:#171b22;--gold:#ffc45b;--muted:#9ca3af;--line:#ffffff14;--green:#57d6a0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#3b2b13 0,transparent 42%),var(--bg);color:#f7f4ed;font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+header{max-width:1180px;margin:auto;padding:28px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:13px}.mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#ffe3a2,#b8791f);color:#17120a;display:grid;place-items:center;font-size:23px;box-shadow:0 0 34px #ffc45b33}.brand strong{letter-spacing:2px;font-size:18px}.brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:2px}
+.preview{border:1px solid #ffc45b55;color:var(--gold);background:#ffc45b12;border-radius:99px;padding:7px 12px;font-size:11px;letter-spacing:1.4px;font-weight:800}
+main{max-width:1180px;margin:auto;padding:20px 24px 70px}.intro{text-align:center;margin:15px auto 34px;max-width:700px}.eyebrow{color:var(--gold);font-size:11px;letter-spacing:3px;font-weight:800}.intro h1{font-size:clamp(34px,6vw,58px);line-height:1.04;margin:12px 0;background:linear-gradient(100deg,#fff3d4,#ffc45b 65%,#a96a19);color:transparent;background-clip:text}.intro p{color:var(--muted);margin:0}
+.lab{display:grid;grid-template-columns:1fr 320px;gap:18px;align-items:start}.stage,.controls{background:linear-gradient(160deg,#171a20,#0e1015);border:1px solid var(--line);border-radius:26px;padding:22px;box-shadow:0 24px 80px #0007}.stage-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}.stage-head b{letter-spacing:1.3px}.live{color:var(--green);font-size:11px;letter-spacing:1px}.phones{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:center}
+.phone-wrap{display:flex;flex-direction:column;align-items:center;gap:10px}.phone-label{font-size:11px;color:var(--muted);letter-spacing:1.4px}
+.phone{width:min(100%,260px);aspect-ratio:9/18.5;background:#030406;border:5px solid #343840;border-radius:36px;padding:10px;position:relative;overflow:hidden;box-shadow:0 22px 40px #0009,inset 0 0 0 1px #ffffff18}
+.screen{height:100%;border-radius:26px;background:radial-gradient(ellipse at 50% 0%,#3a2a12 0,transparent 50%),#0b0d11;position:relative;overflow:hidden;padding:18px 12px;display:flex;flex-direction:column;align-items:center}
+.notch{position:absolute;z-index:5;top:7px;left:50%;transform:translateX(-50%);width:74px;height:17px;border-radius:20px;background:#020304}
+.time{width:100%;font-size:9px;color:#ddd;display:flex;justify-content:space-between;margin:5px 0 22px}
+.phone-logo{font-size:10px;letter-spacing:2.5px;color:var(--gold);font-weight:900;margin-top:8px}.orb{width:75px;height:75px;border-radius:50%;border:1px solid #ffc45b77;display:grid;place-items:center;margin:22px auto 12px;box-shadow:0 0 35px #ffc45b19}.orb:after{content:"✦";font-size:28px;color:var(--gold);text-shadow:0 0 18px var(--gold)}
+.phone h3{font-size:15px;margin:6px 0}.phone p{font-size:9px;color:var(--muted);text-align:center;margin:3px 0}
+.phone-status{margin-top:auto;margin-bottom:12px;color:var(--gold);font-size:9px;letter-spacing:2px;font-weight:800}
+.wave{position:absolute;top:-150px;left:-35%;width:170%;height:230px;opacity:0;pointer-events:none;background:repeating-radial-gradient(ellipse at 50% 0%,transparent 0 9px,#ffc45b 10px 11px,transparent 12px 21px);filter:drop-shadow(0 0 8px #ffc45b);transform:scaleY(.5);z-index:2}
+.connected .wave{animation:dropwave 1.65s cubic-bezier(.15,.7,.2,1) forwards}
+@keyframes dropwave{0%{top:-190px;opacity:0;transform:scaleY(.35)}25%{opacity:.9}75%{opacity:.6}100%{top:68%;opacity:0;transform:scaleY(1.2)}}
+.connected .orb{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 45px #ffc45b55;transform:scale(1.06)}}
+.device-file{display:none;margin-top:14px;width:100%;padding:9px;border-radius:12px;background:#ffc45b12;border:1px solid #ffc45b33;font-size:9px;text-align:center;color:#ffe1a0}
+.connected .device-file{display:block}
+.device-file span{display:block;color:#fff;font-size:10px;overflow-wrap:anywhere}
+.connector{display:flex;align-items:center;justify-content:center;gap:6px;color:#6b7280;font-size:9px;letter-spacing:1px}.connector i{height:1px;width:25px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.controls h2{font-size:16px;margin:0 0 5px}.controls>p{font-size:12px;color:var(--muted);margin:0 0 18px}.btn{width:100%;border:0;border-radius:14px;padding:13px 15px;margin:5px 0;background:linear-gradient(110deg,#ffdb91,#e9a83c);color:#17120a;font-weight:900;cursor:pointer;transition:.2s}.btn:hover{transform:translateY(-2px);filter:brightness(1.08)}.btn.secondary{background:#ffffff09;color:#f4f1e9;border:1px solid var(--line)}.btn:disabled{opacity:.35;cursor:not-allowed;transform:none}.statusbox{border:1px solid var(--line);border-radius:14px;padding:12px;margin:15px 0;background:#ffffff05}.statusbox small{display:block;color:var(--muted);font-size:10px;letter-spacing:1px}.statusbox strong{display:block;margin-top:4px;font-size:12px;color:var(--gold)}.progress{height:5px;background:#ffffff12;border-radius:9px;overflow:hidden;margin-top:10px}.progress span{display:block;height:100%;width:0;background:var(--gold);transition:width .15s}
+.note{font-size:10px!important;color:#89909c!important;line-height:1.5}.footer{text-align:center;color:#646b76;font-size:10px;margin-top:22px}
+@media(max-width:850px){.lab{grid-template-columns:1fr}.controls{order:-1}.controls .button-row{display:grid;grid-template-columns:1fr 1fr;gap:5px}.stage{padding:14px}.phone{border-radius:28px;padding:7px}.screen{border-radius:21px;padding:13px 8px}.notch{width:62px;height:14px}.orb{width:55px;height:55px;margin:18px auto 8px}}
+@media(max-width:430px){header{padding:18px 15px}main{padding:10px 12px 50px}.intro{margin:15px auto 24px}.phones{gap:8px}.phone{border-width:4px}.phone h3{font-size:12px}.phone p{font-size:8px}.connector{font-size:7px}.stage-head{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><div class="mark">✦</div><div><strong>GOLD DROP</strong><small>PROXIMITY SHARING</small></div></div><div class="preview">INTERACTIVE PREVIEW · TEST BUILD</div></header>
+<main>
+<section class="intro"><div class="eyebrow">CONNECTION EXPERIENCE LAB</div><h1>One touch.<br>Two worlds connected.</h1><p>Explore the planned GOLD DROP connection experience on two phone screens. This web page is a visual simulator, not a live device connection.</p></section>
+<section class="lab">
+<div class="stage">
+<div class="stage-head"><b>DUAL DEVICE PREVIEW</b><span class="live" id="liveState">● READY</span></div>
+<div class="phones">
+<div class="phone-wrap"><div class="phone-label">DEVICE A · SENDER</div><div class="phone"><div class="screen" id="screenA"><div class="notch"></div><div class="wave"></div><div class="time"><span>9:41</span><span>◉  ▰</span></div><div class="phone-logo">GOLD DROP</div><div class="orb"></div><h3 id="titleA">Ready to connect</h3><p id="descA">Bring two devices close together</p><div class="device-file" id="fileA">SELECTED FILE<span id="nameA">No file selected</span></div><div class="phone-status" id="stateA">WAITING</div></div></div></div>
+<div class="connector"><i></i> <span>NEARBY</span> <i></i></div>
+<div class="phone-wrap"><div class="phone-label">DEVICE B · RECEIVER</div><div class="phone"><div class="screen" id="screenB"><div class="notch"></div><div class="wave"></div><div class="time"><span>9:41</span><span>◉  ▰</span></div><div class="phone-logo">GOLD DROP</div><div class="orb"></div><h3 id="titleB">Discovering</h3><p id="descB">Waiting for another device</p><div class="device-file" id="fileB">INCOMING FILE<span id="nameB">No file yet</span></div><div class="phone-status" id="stateB">SEARCHING</div></div></div></div>
+</div>
+</div>
+<aside class="controls">
+<h2>Try the connection</h2><p>Use the controls to play through the interface states.</p>
+<button class="btn" id="connect">✦ Simulate GOLD DROP connection</button>
+<button class="btn secondary" id="pick" disabled>Choose a test file</button><input id="fileInput" type="file" hidden>
+<button class="btn secondary" id="send" disabled>Send file</button>
+<button class="btn secondary" id="disconnect" disabled>Disconnect</button>
+<button class="btn secondary" id="reset">Reset preview</button>
+<div class="statusbox"><small>SIMULATION STATUS</small><strong id="statusText">Waiting for your action</strong><div class="progress"><span id="bar"></span></div></div>
+<p class="note">For testing the final look only. No file is uploaded or transmitted. Real peer-to-peer discovery and transfer happen in the Android app, after both users approve the connection.</p>
+</aside>
+</section>
+<div class="footer">GOLD DROP · CONNECTION LAB · EXPERIMENTAL UI PREVIEW</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let connected=false,chosen=null,timer=null;
+function state(a,b,sa,sb,da,db){$('titleA').textContent=a;$('titleB').textContent=b;$('stateA').textContent=sa;$('stateB').textContent=sb;$('descA').textContent=da;$('descB').textContent=db}
+function setStatus(s,p=0){$('statusText').textContent=s;$('bar').style.width=p+'%';$('liveState').textContent='● '+(connected?'CONNECTED':'PREVIEW')}
+function connect(){if(connected)return;connected=true;['screenA','screenB'].forEach(id=>{$(id).classList.remove('connected');void $(id).offsetWidth;$(id).classList.add('connected')});state('Connected','Connected','CONNECTED','CONNECTED','Choose a file to share','Ready to receive a file');$('connect').disabled=true;$('pick').disabled=false;$('disconnect').disabled=false;setStatus('Secure connection established · simulated',8)}
+$('connect').onclick=connect;
+$('pick').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=e=>{chosen=e.target.files[0];if(!chosen)return;$('nameA').textContent=chosen.name;$('fileA').style.display='block';$('send').disabled=false;setStatus('File selected · '+chosen.name,0)};
+$('send').onclick=()=>{if(!connected||!chosen)return;$('nameB').textContent=chosen.name;$('fileB').style.display='block';$('send').disabled=true;let p=0;clearInterval(timer);timer=setInterval(()=>{p=Math.min(100,p+Math.ceil(Math.random()*13));$('bar').style.width=p+'%';$('statusText').textContent='Transferring · '+p+'%';if(p>=100){clearInterval(timer);state('Sent successfully','File received','SENT','RECEIVED','Your file was sent','Ready to save');setStatus('Transfer complete · simulated',100)}},180)};
+$('disconnect').onclick=()=>{connected=false;['screenA','screenB'].forEach(id=>$(id).classList.remove('connected'));state('Ready to connect','Discovering','WAITING','SEARCHING','Bring two devices close together','Waiting for another device');$('connect').disabled=false;$('pick').disabled=true;$('send').disabled=true;$('disconnect').disabled=true;chosen=null;$('fileA').style.display='none';$('fileB').style.display='none';$('fileInput').value='';setStatus('Disconnected · preview reset',0)};
+$('reset').onclick=()=>$('disconnect').click();
+</script>
+</body></html>
