@@ -166,6 +166,7 @@ class NearbyTransferActivity : ComponentActivity() {
                     when (action) {
                         "ADVERTISE" -> {
                             currentMode = GoldDropPresenceService.ACTION_ADVERTISE
+                            getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", currentMode).apply()
                             peers.clear()
                             selectedPeerId = null
                             runCatching { manager.startAdvertising() }
@@ -174,6 +175,7 @@ class NearbyTransferActivity : ComponentActivity() {
                         }
                         "DISCOVER" -> {
                             currentMode = GoldDropPresenceService.ACTION_DISCOVER
+                            getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", currentMode).apply()
                             peers.clear()
                             selectedPeerId = null
                             runCatching { manager.startDiscovery() }
@@ -214,6 +216,7 @@ class NearbyTransferActivity : ComponentActivity() {
                     when (action) {
                         "ADVERTISE" -> {
                             currentMode = GoldDropPresenceService.ACTION_ADVERTISE
+                            getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", currentMode).apply()
                             peers.clear()
                             selectedPeerId = null
                             manager.startAdvertising()
@@ -221,6 +224,7 @@ class NearbyTransferActivity : ComponentActivity() {
                         }
                         "DISCOVER" -> {
                             currentMode = GoldDropPresenceService.ACTION_DISCOVER
+                            getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putString("mode", currentMode).apply()
                             peers.clear()
                             selectedPeerId = null
                             manager.startDiscovery()
