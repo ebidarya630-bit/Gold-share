@@ -67,6 +67,11 @@ class NearbyTransferActivity : ComponentActivity() {
             var transferLabel by remember { mutableStateOf("") }
             var receivedFile by remember { mutableStateOf<File?>(null) }
             var isScanning by remember { mutableStateOf(false) }
+            var transferHistory by remember { mutableStateOf(getSharedPreferences("gold_drop_history", MODE_PRIVATE).getString("items", "").orEmpty().lines().filter { it.isNotBlank() }.take(20)) }
+            fun addHistory(entry: String) {
+                transferHistory = (listOf(entry) + transferHistory).take(20)
+                getSharedPreferences("gold_drop_history", MODE_PRIVATE).edit().putString("items", transferHistory.joinToString("\n")).apply()
+            }
 
             DisposableEffect(Unit) {
                 manager.listener = object : GoldDropNearbyManager.Listener {
@@ -97,6 +102,9 @@ class NearbyTransferActivity : ComponentActivity() {
                         status = "File received. Choose where to save it."
                         transferProgress = 1f
                     }
+                    override fun onTransferFinished(fileName: String, incoming: Boolean, success: Boolean) {
+                        addHistory("${if (incoming) "Received" else "Sent"} · $fileName · ${if (success) "Complete" else "Failed"}")
+                    }
                 }
                 onDispose { manager.stop() }
             }
@@ -105,10 +113,10 @@ class NearbyTransferActivity : ComponentActivity() {
                 if (result.values.all { it }) status = "Permissions granted. Choose Advertise or Discover."
                 else status = "Some nearby permissions were denied. Enable them in Android settings and retry."
             }
-            val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null && connectedId != null) {
-                    runCatching { manager.sendFile(connectedId!!, uri) }
-                        .onFailure { status = "Could not send this file: ${it.localizedMessage ?: "unknown error"}" }
+            val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                if (uris.isNotEmpty() && connectedId != null) {
+                    runCatching { manager.sendFiles(connectedId!!, uris) }
+                        .onFailure { status = "Could not queue files: ${it.localizedMessage ?: "unknown error"}" }
                 }
             }
             val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
@@ -132,7 +140,7 @@ class NearbyTransferActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(primary = gold, background = night, surface = panel, onSurface = Color.White, onBackground = Color.White)) {
                 Column(Modifier.fillMaxSize().background(night).padding(20.dp)) {
                     Text("GOLD SHARE", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
-                    Text("NEARBY CONNECTION", style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = 2.sp)
+                    Text("GOLD DROP  ·  NEARBY SHARING", style = MaterialTheme.typography.labelSmall, color = gold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(14.dp))
                     ConnectionWave(connected = connectedId != null, accent = gold)
                     Spacer(Modifier.height(14.dp))
@@ -193,10 +201,10 @@ class NearbyTransferActivity : ComponentActivity() {
                                 }
                                 Spacer(Modifier.height(13.dp))
                                 Text("SEND A FILE", color = gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp)
-                                Text("Choose photos, videos, documents or other files. The other device receives the transfer over this private session.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Text("Select one or several photos, videos, documents or other files. Each transfer is shown below with its live progress.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.height(9.dp))
                                 Button(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp)) {
-                                    Text("↑   Choose file to send", fontWeight = FontWeight.Bold)
+                                    Text("↑   Choose files to send", fontWeight = FontWeight.Bold)
                                 }
                                 Spacer(Modifier.height(12.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -214,7 +222,21 @@ class NearbyTransferActivity : ComponentActivity() {
                                     LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth(), color = gold, trackColor = Color(0xFF34363B))
                                 }
                                 Spacer(Modifier.height(14.dp))
+                                OutlinedButton(onClick = { manager.cancelTransfers(); status = "Active transfers cancelled." }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Cancel active transfers") }
+                                Spacer(Modifier.height(8.dp))
                                 OutlinedButton(onClick = { manager.disconnect(); connectedId = null }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("End secure session") }
+                            }
+                        }
+                    }
+                    if (transferHistory.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("RECENT TRANSFERS", color = gold, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
+                                Spacer(Modifier.height(8.dp))
+                                transferHistory.take(8).forEach { entry ->
+                                    Text(entry, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp))
+                                }
                             }
                         }
                     }
@@ -251,6 +273,7 @@ private class GoldDropNearbyManager(private val context: Context) {
         fun onDisconnected(id: String)
         fun onProgress(fileName: String, percent: Int, incoming: Boolean)
         fun onReceived(file: File)
+        fun onTransferFinished(fileName: String, incoming: Boolean, success: Boolean)
     }
 
     var listener: Listener? = null
@@ -260,6 +283,8 @@ private class GoldDropNearbyManager(private val context: Context) {
     private val fileNames = ConcurrentHashMap<Long, String>()
     private val completedFiles = ConcurrentHashMap<Long, Payload>()
     private val connected = ConcurrentHashMap.newKeySet<String>()
+    private val outgoingNames = ConcurrentHashMap<Long, String>()
+    private val activePayloadIds = ConcurrentHashMap.newKeySet<Long>()
 
     fun requiredPermissions(): List<String> = buildList {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -299,10 +324,16 @@ private class GoldDropNearbyManager(private val context: Context) {
                 val total = update.totalBytes
                 val percent = if (total > 0) ((update.bytesTransferred * 100) / total).toInt() else 0
                 listener?.onProgress(name, percent, incoming = true)
-            } else if (update.status == PayloadTransferUpdate.Status.SUCCESS && payload?.type == Payload.Type.FILE) {
-                completedFiles[update.payloadId] = payload
-                finishFileIfReady(update.payloadId)
+            } else if (update.status == PayloadTransferUpdate.Status.SUCCESS) {
+                activePayloadIds.remove(update.payloadId)
+                if (payload?.type == Payload.Type.FILE) {
+                    completedFiles[update.payloadId] = payload
+                    finishFileIfReady(update.payloadId)
+                }
+                outgoingNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, false, true) }
             } else if (update.status == PayloadTransferUpdate.Status.FAILURE || update.status == PayloadTransferUpdate.Status.CANCELED) {
+                activePayloadIds.remove(update.payloadId)
+                outgoingNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, false, false) }
                 listener?.onStatus("File transfer failed or was canceled.")
             }
         }
@@ -316,13 +347,21 @@ private class GoldDropNearbyManager(private val context: Context) {
         try {
             val input = context.contentResolver.openInputStream(uri) ?: error("Received file is unavailable")
             val folder = File(context.getExternalFilesDir(null), "Received").apply { mkdirs() }
-            val target = File(folder, safeName)
+            var target = File(folder, safeName)
+            var suffix = 1
+            while (target.exists()) {
+                val base = safeName.substringBeforeLast('.', safeName)
+                val ext = safeName.substringAfterLast('.', "")
+                target = File(folder, if (ext.isBlank()) "$base ($suffix)" else "$base ($suffix).$ext")
+                suffix++
+            }
             input.use { source -> FileOutputStream(target).use { output -> source.copyTo(output) } }
             context.contentResolver.delete(uri, null, null)
             completedFiles.remove(id)
             pendingFiles.remove(id)
             fileNames.remove(id)
             listener?.onReceived(target)
+            listener?.onTransferFinished(target.name, true, true)
         } catch (error: Exception) {
             listener?.onStatus("Could not prepare received file: ${error.localizedMessage ?: "unknown error"}")
         }
@@ -389,18 +428,29 @@ private class GoldDropNearbyManager(private val context: Context) {
         client.rejectConnection(endpointId)
     }
 
+    fun sendFiles(endpointId: String, uris: List<Uri>) {
+        uris.forEach { uri -> sendFile(endpointId, uri) }
+    }
+
     fun sendFile(endpointId: String, uri: Uri) {
         val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open selected file")
         val payload = Payload.fromFile(descriptor)
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "shared_file"
+        outgoingNames[payload.id] = name
+        activePayloadIds.add(payload.id)
         val metadata = Payload.fromBytes("FILE|${payload.id}|$name".toByteArray(Charsets.UTF_8))
         client.sendPayload(endpointId, metadata)
             .addOnFailureListener { listener?.onStatus("Could not send file details: ${it.localizedMessage}") }
         client.sendPayload(endpointId, payload)
             .addOnSuccessListener { listener?.onStatus("Sending ${name}…") }
             .addOnFailureListener { listener?.onStatus("File send failed: ${it.localizedMessage}") }
+    }
+
+    fun cancelTransfers() {
+        activePayloadIds.toList().forEach { id -> client.cancelPayload(id) }
+        activePayloadIds.clear()
     }
 
     fun disconnect() {
@@ -413,6 +463,8 @@ private class GoldDropNearbyManager(private val context: Context) {
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
+        activePayloadIds.clear()
+        outgoingNames.clear()
         connected.clear()
     }
 }
