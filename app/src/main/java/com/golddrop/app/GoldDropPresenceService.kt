@@ -40,6 +40,7 @@ class GoldDropPresenceService : Service(), SensorEventListener {
     private var endpointName: String = Build.MODEL ?: "Android device"
     private var pendingEndpointId: String? = null
     private var outgoingEndpointId: String? = null
+    private var connectedEndpointId: String? = null
     private var discoveredEndpointId: String? = null
     private var discoveredEndpointName: String? = null
     private var touchMode = false
@@ -77,6 +78,7 @@ class GoldDropPresenceService : Service(), SensorEventListener {
             if (result.status.isSuccess) {
                 pendingEndpointId = null
                 outgoingEndpointId = null
+                connectedEndpointId = endpointId
                 updateNotification("Connected securely. Waiting for a shared file.")
                 if (touchMode) showTouchConnectedNotification()
             } else {
@@ -88,6 +90,8 @@ class GoldDropPresenceService : Service(), SensorEventListener {
 
         override fun onDisconnected(endpointId: String) {
             pendingEndpointId = null
+            if (connectedEndpointId == endpointId) connectedEndpointId = null
+            if (outgoingEndpointId == endpointId) outgoingEndpointId = null
             updateNotification("Device disconnected. Nearby mode is still active.")
         }
     }
@@ -329,7 +333,8 @@ class GoldDropPresenceService : Service(), SensorEventListener {
     private fun requestTouchConnection(endpointId: String, name: String) {
         val now = SystemClock.elapsedRealtime()
         if (!touchMode || now - lastImpactAt > TOUCH_WINDOW_MS ||
-            now - lastConnectAttemptAt < CONNECT_COOLDOWN_MS || outgoingEndpointId != null) return
+            now - lastConnectAttemptAt < CONNECT_COOLDOWN_MS || outgoingEndpointId != null ||
+            connectedEndpointId == endpointId) return
         lastConnectAttemptAt = now
         outgoingEndpointId = endpointId
         client.requestConnection(endpointName, endpointId, lifecycleCallback)
@@ -445,6 +450,8 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         isRunning = false
         isActive = false
         pendingEndpointId = null
+        connectedEndpointId = null
+        outgoingEndpointId = null
         discoveredEndpointId = null
         discoveredEndpointName = null
         if (clearEnabled) {
@@ -531,10 +538,10 @@ class GoldDropPresenceService : Service(), SensorEventListener {
 
         const val ACTION_ADVERTISE = "com.golddrop.app.action.ADVERTISE"
         const val ACTION_TOUCH_MODE = "com.golddrop.app.action.TOUCH_MODE"
-        private const val IMPACT_THRESHOLD_G = 1.35f
-        private const val IMPACT_DEBOUNCE_MS = 900L
+        private const val IMPACT_THRESHOLD_G = 0.85f
+        private const val IMPACT_DEBOUNCE_MS = 550L
         private const val TOUCH_WINDOW_MS = 5_000L
-        private const val CONNECT_COOLDOWN_MS = 8_000L
+        private const val CONNECT_COOLDOWN_MS = 2_500L
         const val ACTION_DISCOVER = "com.golddrop.app.action.DISCOVER"
         const val ACTION_STOP = "com.golddrop.app.action.STOP"
         const val ACTION_RETRY = "com.golddrop.app.action.RETRY"
