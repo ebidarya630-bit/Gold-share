@@ -37,6 +37,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -214,6 +216,7 @@ class NearbyTransferActivity : ComponentActivity() {
                 }
             }
 
+            CompositionLocalProvider(LocalLayoutDirection provides if (fa) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             MaterialTheme(colorScheme = darkColorScheme(primary = gold, background = night, surface = panel, onSurface = Color.White, onBackground = Color.White)) {
                 Column(Modifier.fillMaxSize().background(night).padding(20.dp)) {
                     Text("GOLD SHARE", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Color.White)
@@ -227,6 +230,7 @@ class NearbyTransferActivity : ComponentActivity() {
                         connected = connectedId != null,
                         selectedPeerId = selectedPeerId,
                         accent = gold,
+                        fa = fa,
                         onSelect = { selectedPeerId = it }
                     )
                     val selectedPeer = peers.firstOrNull { it.id == selectedPeerId }
@@ -370,6 +374,7 @@ class NearbyTransferActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -764,6 +769,7 @@ private fun GoldRadar(
     connected: Boolean,
     selectedPeerId: String?,
     accent: Color,
+    fa: Boolean = false,
     onSelect: (String) -> Unit
 ) {
     val transition = rememberInfiniteTransition(label = "goldRadar")
@@ -782,16 +788,16 @@ private fun GoldRadar(
                 Text("GOLD RADAR", color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp)
                 Text(
                     when {
-                        connected -> "SECURE LINK ACTIVE"
-                        scanning -> "LIVE SCAN · \${peers.size} DEVICE(S) FOUND"
-                        else -> "READY · START DISCOVERY TO SCAN"
+                        connected -> if (fa) "اتصال امن برقرار است" else "SECURE LINK ACTIVE"
+                        scanning -> if (fa) "جستجوی زنده · ${peers.size} دستگاه" else "LIVE SCAN · ${peers.size} DEVICE(S) FOUND"
+                        else -> if (fa) "آماده · برای جستجو شروع کنید" else "READY · START DISCOVERY TO SCAN"
                     },
                     color = if (connected) Color(0xFF62D6A0) else Color.LightGray,
                     style = MaterialTheme.typography.labelSmall
                 )
             }
             Surface(color = accent.copy(alpha = if (scanning) .16f else .08f), shape = CircleShape) {
-                Text(if (scanning) "● SCANNING" else "○ STANDBY", color = accent, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(if (scanning) (if (fa) "● در حال جستجو" else "● SCANNING") else (if (fa) "○ آماده‌باش" else "○ STANDBY"), color = accent, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
         }
         Canvas(
@@ -842,11 +848,11 @@ private fun GoldRadar(
             }
         }
         Text(
-            if (peers.isEmpty()) "No nearby GOLD SHARE device detected yet." else "Tap a glowing device on the radar or select it from the list below.",
+            if (peers.isEmpty()) (if (fa) "هنوز دستگاه GOLD SHARE نزدیکی پیدا نشده است." else "No nearby GOLD SHARE device detected yet.") else (if (fa) "دستگاه را روی رادار یا از فهرست پایین انتخاب کنید." else "Tap a glowing device on the radar or select it from the list below."),
             color = Color.LightGray,
             style = MaterialTheme.typography.bodySmall
         )
-        Text("Radar positions are visual indicators, not measured distance or direction.", color = Color(0xFF858891), style = MaterialTheme.typography.labelSmall)
+        Text(if (fa) "موقعیت‌های رادار نمایشی هستند و فاصله یا جهت واقعی را اندازه‌گیری نمی‌کنند." else "Radar positions are visual indicators, not measured distance or direction.", color = Color(0xFF858891), style = MaterialTheme.typography.labelSmall)
     }
 }
 
