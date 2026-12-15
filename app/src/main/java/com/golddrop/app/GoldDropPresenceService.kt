@@ -113,9 +113,8 @@ class GoldDropPresenceService : Service() {
             }
             ACTION_PAUSE_FOR_FOREGROUND -> {
                 stopPresence(clearEnabled = false)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return START_NOT_STICKY
+                updateNotification(localized("Paused while GOLD SHARE is open.", "هنگام باز بودن GOLD SHARE، حالت پس‌زمینه موقتاً متوقف است."))
+                return START_STICKY
             }
             ACTION_ACCEPT -> {
                 val id = intent.getStringExtra(EXTRA_ENDPOINT_ID) ?: pendingEndpointId
