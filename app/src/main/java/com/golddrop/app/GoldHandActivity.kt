@@ -260,6 +260,9 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             completedPayloads.remove(id)
         } catch (error: Exception) {
             target?.delete()
+            incomingPayloads.remove(id)
+            incomingNames.remove(id)
+            completedPayloads.remove(id)
             status = "Could not store received file: ${error.localizedMessage ?: "unknown error"}"
         }
     }
