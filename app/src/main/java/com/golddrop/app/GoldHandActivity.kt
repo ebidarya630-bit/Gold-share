@@ -12,7 +12,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -78,16 +77,17 @@ class GoldHandActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun readSharedUris(intent: Intent?): List<Uri> {
         if (intent == null) return emptyList()
         return when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(
                 if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                else @Suppress("DEPRECATION") (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+                else (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
             )
             Intent.ACTION_SEND_MULTIPLE -> {
                 if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-                else @Suppress("DEPRECATION") (intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty())
+                else (intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty())
             }
             else -> emptyList()
         }
@@ -353,6 +353,7 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
             modelReady = true
             modelError = ""
         } catch (error: Exception) {
+            File(context.filesDir, "gold_hand_gesture_recognizer.task").delete()
             modelError = error.localizedMessage ?: "Could not load hand-recognition model."
         } finally {
             modelLoading = false
