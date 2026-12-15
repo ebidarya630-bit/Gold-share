@@ -212,6 +212,9 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
         outgoing.clear()
         outgoingNames.clear()
         handSendQueue.clear()
+        incomingPayloads.clear()
+        incomingNames.clear()
+        completedPayloads.clear()
         status = "GOLD HAND session ended."
     }
 
@@ -360,9 +363,10 @@ private fun GoldHandScreen(initialUris: List<Uri>, onFinish: () -> Unit) {
                             recordHistory("Sent · $sentName")
                             transferMessage = "Sent successfully: $sentName"
                             sendNextHandFile(endpointId)
-                        } else if (incomingPayloads.containsKey(update.payloadId)) {
+                        } else {
                             completedPayloads.add(update.payloadId)
-                            finishIncoming(update.payloadId)
+                            if (completedPayloads.size > 256) completedPayloads.clear()
+                            if (incomingPayloads.containsKey(update.payloadId)) finishIncoming(update.payloadId)
                         }
                     }
                     PayloadTransferUpdate.Status.FAILURE, PayloadTransferUpdate.Status.CANCELED -> {
