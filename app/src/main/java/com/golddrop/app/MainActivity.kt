@@ -424,7 +424,7 @@ private fun MainScreen(
             Spacer(Modifier.height(10.dp))
             Button(onClick = onChooseBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text(if (fa) "انتخاب ویدئو از گالری" else "Choose boot video from gallery") }
             if (bootVideoSelected) OutlinedButton(onClick = onResetBootVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text(if (fa) "بازگشت به انیمیشن پیش‌فرض" else "Use default boot animation") }
-            Text("Choose a short video. It plays muted during startup and the selection is saved on this device. Some cloud-only items may not remain available offline.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (fa) "یک ویدئوی کوتاه انتخاب کنید. ویدئو هنگام شروع بی‌صدا پخش می‌شود و انتخاب شما روی همین دستگاه ذخیره خواهد شد. فایل‌های فقط ابری ممکن است بدون اینترنت در دسترس نباشند." else "Choose a short video. It plays muted during startup and the selection is saved on this device. Some cloud-only items may not remain available offline.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
         SectionTitle(if (fa) "راه‌اندازی دستگاه" else "Device activation", if (fa) "راه‌اندازی مرحله‌به‌مرحله با کنترل شما." else "A guided setup, with you in control.", accent)
@@ -494,9 +494,9 @@ private fun MainScreen(
 
         SectionTitle(if (fa) "روش‌های اشتراک‌گذاری" else "Sharing modes", if (fa) "هر قابلیت فقط دسترسی موردنیاز خودش را درخواست می‌کند." else "Each mode asks only for what it needs.", accent)
         SurfaceCard(surface) {
-            ModeCard("GOLD DROP", "Discover nearby devices, connect securely and transfer files.", "Set up nearby access", accent, onActivate)
+            ModeCard("GOLD DROP", if (fa) "دستگاه‌های نزدیک را پیدا کنید، با تأیید امن متصل شوید و فایل بفرستید." else "Discover nearby devices, connect securely and transfer files.", if (fa) "راه‌اندازی دسترسی نزدیک" else "Set up nearby access", accent, fa, onActivate)
             HorizontalDivider(color = Color.White.copy(alpha = .08f), modifier = Modifier.padding(vertical = 14.dp))
-            ModeCard("GOLD HAND", "Present a selected image, video or file with a fist; open your palm on the other phone to complete the handoff.", "Open GOLD HAND", accent, onOpenGoldHand)
+            ModeCard("GOLD HAND", if (fa) "با مشت کردن دست، عکس، ویدئو یا فایل انتخاب‌شده را آماده کنید؛ گوشی مقابل با باز کردن کف دست، دریافت را تأیید می‌کند." else "Present a selected image, video or file with a fist; open your palm on the other phone to complete the handoff.", if (fa) "باز کردن GOLD HAND" else "Open GOLD HAND", accent, fa, onOpenGoldHand)
         }
         SectionTitle(if (fa) "گولد دراگون" else "GOLD DRAGON", if (fa) "برند سازنده GOLD SHARE." else "The brand behind GOLD SHARE.", accent)
         SurfaceCard(surface) {
@@ -506,7 +506,7 @@ private fun MainScreen(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(18.dp))
             )
             Spacer(Modifier.height(12.dp))
-            Text("GOLD SHARE is part of the GOLD DRAGON brand family.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(if (fa) "GOLD SHARE یکی از محصولات خانواده برند GOLD DRAGON است." else "GOLD SHARE is part of the GOLD DRAGON brand family.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
 
         Text(if (fa) "کنترل نهایی مجوزها و محدودیت‌های پس‌زمینه همیشه در اختیار اندروید است. فعال‌سازی، دستگاه را آماده می‌کند اما پایداری دائمی در همه گوشی‌ها تضمین‌شدنی نیست." else "Android always keeps final control of permissions and background limits. Activation prepares the device; it cannot guarantee permanent background discovery on every phone.", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp, bottom = 28.dp))
@@ -634,7 +634,7 @@ private fun ColorSwatches(onPick: (Int) -> Unit, backgrounds: Boolean = false) {
 }
 
 @Composable
-private fun ModeCard(title: String, description: String, action: String, accent: Color, onClick: () -> Unit) {
+private fun ModeCard(title: String, description: String, action: String, accent: Color, fa: Boolean, onClick: () -> Unit) {
     Column {
         Text(title, color = accent, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
         Text(description, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
