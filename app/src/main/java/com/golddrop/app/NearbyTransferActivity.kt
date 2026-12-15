@@ -179,24 +179,54 @@ class NearbyTransferActivity : ComponentActivity() {
                         }
                     }
                     if (connectedId != null) {
-                        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
-                            Column(Modifier.padding(14.dp)) {
-                                Text("CONNECTED", color = Color(0xFF62D6A0), fontWeight = FontWeight.Black)
-                                Button(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose a file to send") }
-                                if (transferLabel.isNotBlank()) {
-                                    Text(transferLabel, color = Color.White, style = MaterialTheme.typography.bodySmall)
-                                    LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth(), color = gold)
+                        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(24.dp)) {
+                            Column(Modifier.padding(17.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(color = Color(0x223DDC91), shape = CircleShape) {
+                                        Text("✓", color = Color(0xFF62D6A0), modifier = Modifier.padding(11.dp), fontWeight = FontWeight.Black)
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text("SECURE CONNECTION ACTIVE", color = Color(0xFF62D6A0), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+                                        Text("You're ready to share", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    }
                                 }
-                                Button(onClick = { manager.disconnect(); connectedId = null }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3A2525))) { Text("Disconnect") }
+                                Spacer(Modifier.height(13.dp))
+                                Text("SEND A FILE", color = gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp)
+                                Text("Choose photos, videos, documents or other files. The other device receives the transfer over this private session.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(9.dp))
+                                Button(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp)) {
+                                    Text("↑   Choose file to send", fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("↓", color = gold, fontWeight = FontWeight.Black)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column {
+                                        Text("RECEIVE FILES", color = gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+                                        Text("Incoming files appear here automatically after the sender shares them.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                if (transferLabel.isNotBlank()) {
+                                    Spacer(Modifier.height(14.dp))
+                                    Text(transferLabel, color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.height(6.dp))
+                                    LinearProgressIndicator(progress = { transferProgress }, modifier = Modifier.fillMaxWidth(), color = gold, trackColor = Color(0xFF34363B))
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                OutlinedButton(onClick = { manager.disconnect(); connectedId = null }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("End secure session") }
                             }
                         }
                     }
                     receivedFile?.let { file ->
                         Spacer(Modifier.height(10.dp))
-                        Card(colors = CardDefaults.cardColors(containerColor = panel)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("Received: ${file.name}", color = Color.White)
-                                Button(onClick = { savePicker.launch(file.name) }, modifier = Modifier.fillMaxWidth()) { Text("Save received file") }
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF14251D)), shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("✓  TRANSFER RECEIVED", color = Color(0xFF62D6A0), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium)
+                                Spacer(Modifier.height(5.dp))
+                                Text(file.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("Ready to save · ${file.length() / 1024} KB", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = { savePicker.launch(file.name) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) { Text("Save to my device") }
                             }
                         }
                     }
