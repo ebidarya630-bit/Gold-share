@@ -131,9 +131,31 @@ class NearbyTransferActivity : ComponentActivity() {
                 onDispose { manager.stop() }
             }
 
+            var pendingNearbyAction by remember { mutableStateOf<String?>(null) }
             val permissionsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-                if (result.values.all { it }) status = "Permissions granted. Choose Advertise or Discover."
-                else status = "Some nearby permissions were denied. Enable them in Android settings and retry."
+                val action = pendingNearbyAction
+                pendingNearbyAction = null
+                if (result.values.all { it }) {
+                    when (action) {
+                        "ADVERTISE" -> {
+                            peers.clear()
+                            selectedPeerId = null
+                            runCatching { manager.startAdvertising() }
+                                .onFailure { status = "Could not start discoverable mode: ${it.localizedMessage ?: "unknown error"}" }
+                            isScanning = false
+                        }
+                        "DISCOVER" -> {
+                            peers.clear()
+                            selectedPeerId = null
+                            runCatching { manager.startDiscovery() }
+                                .onFailure { status = "Could not start discovery: ${it.localizedMessage ?: "unknown error"}" }
+                            isScanning = true
+                        }
+                        else -> status = "Nearby permissions are ready. Choose a GOLD DROP mode."
+                    }
+                } else {
+                    status = "Some nearby permissions were denied. GOLD DROP could not start."
+                }
             }
             val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                 if (uris.isNotEmpty() && connectedId != null) {
@@ -155,11 +177,30 @@ class NearbyTransferActivity : ComponentActivity() {
                 }
             }
 
-            fun prepareAnd(action: () -> Unit) {
+            fun prepareAnd(action: String) {
                 val missing = manager.requiredPermissions().filter {
                     ContextCompat.checkSelfPermission(this@NearbyTransferActivity, it) != PackageManager.PERMISSION_GRANTED
                 }
-                if (missing.isEmpty()) action() else permissionsLauncher.launch(missing.toTypedArray())
+                if (missing.isEmpty()) {
+                    when (action) {
+                        "ADVERTISE" -> {
+                            peers.clear()
+                            selectedPeerId = null
+                            manager.startAdvertising()
+                            isScanning = false
+                        }
+                        "DISCOVER" -> {
+                            peers.clear()
+                            selectedPeerId = null
+                            manager.startDiscovery()
+                            isScanning = true
+                        }
+                    }
+                } else {
+                    pendingNearbyAction = action
+                    status = "Allow nearby permissions. GOLD DROP will start automatically afterward."
+                    permissionsLauncher.launch(missing.toTypedArray())
+                }
             }
 
             MaterialTheme(colorScheme = darkColorScheme(primary = gold, background = night, surface = panel, onSurface = Color.White, onBackground = Color.White)) {
@@ -195,8 +236,8 @@ class NearbyTransferActivity : ComponentActivity() {
                             Text(status, color = Color.White, style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = { prepareAnd { peers.clear(); selectedPeerId = null; manager.startAdvertising(); isScanning = false } }, modifier = Modifier.weight(1f)) { Text("Be discoverable") }
-                                OutlinedButton(onClick = { prepareAnd { peers.clear(); selectedPeerId = null; manager.startDiscovery(); isScanning = true } }, modifier = Modifier.weight(1f)) { Text("Find devices") }
+                                Button(onClick = { prepareAnd("ADVERTISE") }, modifier = Modifier.weight(1f)) { Text("Be discoverable") }
+                                OutlinedButton(onClick = { prepareAnd("DISCOVER") }, modifier = Modifier.weight(1f)) { Text("Find devices") }
                             }
                             OutlinedButton(onClick = { manager.stop(); peers.clear(); selectedPeerId = null; isScanning = false; status = "Discovery stopped." }, modifier = Modifier.fillMaxWidth()) { Text("Stop / reset") }
                         }
