@@ -35,6 +35,10 @@ Gesture recognition runs on-device after the MediaPipe model is downloaded and c
 - Native Android implementation using Kotlin and Jetpack Compose.
 - Minimum Android version: API 26 (Android 8.0).
 - Nearby transfer requires compatible Google Play services on both phones.
+- GOLD RADAR shows discovered device presence, not physical distance, direction, or signal-strength ranging; marker positions are a visual layout only.
+- Each file is currently limited to 250 MB. Interrupted transfers cannot yet resume from the last byte; users must retry the file.
+- GOLD DROP and GOLD HAND keep local transfer history on the device. GOLD DROP received files can be opened, shared, or saved from its received-files list.
+- GOLD HAND sends multiple selected files sequentially after the receiver's open-palm gesture and retains a local history across app restarts.
 - Camera is used only for an active GOLD HAND session.
 - The app does not request Accessibility or overlay permissions for the current feature set.
 - Android permission prompts and background-execution restrictions remain under user and system control.
@@ -49,7 +53,7 @@ Open the **Actions** tab in this repository, select the latest **Android build**
 
 A successful CI build is not the same as a production release. Before publishing, validate on at least two physical Android phones:
 
-- Discovery, secure connection approval, and bidirectional transfers.
+- Discovery, secure connection approval, and bidirectional transfers, including radar selection and multi-file queues.
 - Photos, videos, documents, multiple files, large files, duplicate names, and interrupted transfers.
 - Cancel/retry behavior, storage limits, and cleanup.
 - GOLD HAND gesture accuracy in different lighting, distances, and hand positions.
