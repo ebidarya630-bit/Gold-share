@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:minSdkVersion="33" android:usesPermissionFlags="neverForLocation" />
-    <!-- Camera is used only during an explicitly started GOLD HAND (planned) gesture session. -->
+    <!-- Camera is used only during an explicitly started foreground GOLD HAND gesture session. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- User-controlled foreground nearby presence. -->
