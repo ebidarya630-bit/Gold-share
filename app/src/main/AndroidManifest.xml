@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:minSdkVersion="33" android:usesPermissionFlags="neverForLocation" />
     <!-- Camera is used only during an explicitly started GOLD HAND gesture session. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- User-controlled foreground nearby presence. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- Android 13+: needed only if the app posts its own notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
@@ -24,6 +27,7 @@
         android:label="GOLD DROP"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <service android:name=".GoldDropPresenceService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <activity android:name=".NearbyTransferActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
