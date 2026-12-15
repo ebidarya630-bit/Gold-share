@@ -379,6 +379,7 @@ private class GoldDropNearbyManager(private val context: Context) {
                 Payload.Type.FILE -> {
                     pendingFiles[payload.id] = payload
                     activePayloadIds.add(payload.id)
+                    finishFileIfReady(payload.id)
                 }
                 else -> Unit
             }
