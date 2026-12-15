@@ -46,6 +46,9 @@ class GoldDropPresenceService : Service(), SensorEventListener {
     private var lastImpactAt = 0L
     private var lastConnectAttemptAt = 0L
     private var sensorManager: SensorManager? = null
+    private var touchDiscoveryReady = false
+    private var touchAdvertisingReady = false
+    private var touchStartFailed = false
     private val fileNames = ConcurrentHashMap<Long, String>()
     private val filePayloads = ConcurrentHashMap<Long, Payload>()
     private val completedPayloads = ConcurrentHashMap<Long, Payload>()
@@ -269,6 +272,9 @@ class GoldDropPresenceService : Service(), SensorEventListener {
             return
         }
         manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+        touchDiscoveryReady = false
+        touchAdvertisingReady = false
+        touchStartFailed = false
         val strategy = Strategy.P2P_CLUSTER
         val options = DiscoveryOptions.Builder().setStrategy(strategy).build()
         client.startDiscovery(SERVICE_ID, object : EndpointDiscoveryCallback() {
@@ -286,21 +292,38 @@ class GoldDropPresenceService : Service(), SensorEventListener {
                     discoveredEndpointName = null
                 }
             }
-        }, options).addOnFailureListener { reportStartFailure("Nearby discovery", it) }
+        }, options)
+            .addOnSuccessListener {
+                touchDiscoveryReady = true
+                markTouchPresenceReady()
+            }
+            .addOnFailureListener {
+                touchStartFailed = true
+                reportStartFailure("Nearby discovery", it)
+            }
 
         val advertisingOptions = AdvertisingOptions.Builder().setStrategy(strategy).build()
         client.startAdvertising(endpointName, SERVICE_ID, lifecycleCallback, advertisingOptions)
             .addOnSuccessListener {
-                isRunning = true
-                isActive = true
-                getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit()
-                    .putBoolean("enabled", true).putBoolean("touch_mode", true).apply()
-                updateNotification(localized(
-                    "GOLD DROP Touch is armed. Tap the top edges of two nearby phones.",
-                    "حالت لمسی GOLD DROP فعال است. دو گوشی را از لبه بالایی به هم تماس دهید."
-                ))
+                touchAdvertisingReady = true
+                markTouchPresenceReady()
             }
-            .addOnFailureListener { reportStartFailure("Nearby advertising", it) }
+            .addOnFailureListener {
+                touchStartFailed = true
+                reportStartFailure("Nearby advertising", it)
+            }
+    }
+
+    private fun markTouchPresenceReady() {
+        if (touchStartFailed || !touchDiscoveryReady || !touchAdvertisingReady) return
+        isRunning = true
+        isActive = true
+        getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit()
+            .putBoolean("enabled", true).putBoolean("touch_mode", true).apply()
+        updateNotification(localized(
+            "GOLD DROP Touch is armed. Tap the top edges of two nearby phones.",
+            "حالت لمسی GOLD DROP فعال است. دو گوشی را از لبه بالایی به هم تماس دهید."
+        ))
     }
 
     private fun requestTouchConnection(endpointId: String, name: String) {
@@ -411,6 +434,9 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         client.stopAllEndpoints()
         sensorManager?.unregisterListener(this)
         sensorManager = null
+        touchDiscoveryReady = false
+        touchAdvertisingReady = false
+        touchStartFailed = false
         if (clearEnabled) {
             touchMode = false
             getSharedPreferences("gold_drop_background", MODE_PRIVATE)
