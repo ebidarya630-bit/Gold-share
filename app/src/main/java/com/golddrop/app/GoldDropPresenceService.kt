@@ -398,9 +398,11 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         client.stopAllEndpoints()
         sensorManager?.unregisterListener(this)
         sensorManager = null
-        touchMode = false
-        if (clearEnabled) getSharedPreferences("gold_drop_background", MODE_PRIVATE)
-            .edit().putBoolean("touch_mode", false).apply()
+        if (clearEnabled) {
+            touchMode = false
+            getSharedPreferences("gold_drop_background", MODE_PRIVATE)
+                .edit().putBoolean("touch_mode", false).apply()
+        }
         isRunning = false
         isActive = false
         pendingEndpointId = null
