@@ -312,6 +312,7 @@ private class GoldDropNearbyManager(private val context: Context) {
                 }
                 Payload.Type.FILE -> {
                     pendingFiles[payload.id] = payload
+                    activePayloadIds.add(payload.id)
                 }
                 else -> Unit
             }
@@ -319,11 +320,13 @@ private class GoldDropNearbyManager(private val context: Context) {
 
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
             val payload = pendingFiles[update.payloadId]
-            val name = fileNames[update.payloadId] ?: "file"
+            val incomingName = fileNames[update.payloadId]
+            val outgoingName = outgoingNames[update.payloadId]
+            val name = incomingName ?: outgoingName ?: "file"
             if (update.status == PayloadTransferUpdate.Status.IN_PROGRESS) {
                 val total = update.totalBytes
                 val percent = if (total > 0) ((update.bytesTransferred * 100) / total).toInt() else 0
-                listener?.onProgress(name, percent, incoming = true)
+                listener?.onProgress(name, percent, incoming = incomingName != null)
             } else if (update.status == PayloadTransferUpdate.Status.SUCCESS) {
                 activePayloadIds.remove(update.payloadId)
                 if (payload?.type == Payload.Type.FILE) {
@@ -334,6 +337,7 @@ private class GoldDropNearbyManager(private val context: Context) {
             } else if (update.status == PayloadTransferUpdate.Status.FAILURE || update.status == PayloadTransferUpdate.Status.CANCELED) {
                 activePayloadIds.remove(update.payloadId)
                 outgoingNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, false, false) }
+                fileNames.remove(update.payloadId)?.let { listener?.onTransferFinished(it, true, false) }
                 listener?.onStatus("File transfer failed or was canceled.")
             }
         }
