@@ -50,6 +50,7 @@ class GoldDropPresenceService : Service(), SensorEventListener {
     private var touchDiscoveryReady = false
     private var touchAdvertisingReady = false
     private var touchStartFailed = false
+    private val touchCandidates = ConcurrentHashMap<String, String>()
     private val fileNames = ConcurrentHashMap<Long, String>()
     private val filePayloads = ConcurrentHashMap<Long, Payload>()
     private val completedPayloads = ConcurrentHashMap<Long, Payload>()
@@ -58,13 +59,17 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
             pendingEndpointId = endpointId
             val direction = if (endpointId == outgoingEndpointId) "Confirm your connection to" else "Connection request from"
-            if (touchMode && lastImpactAt > 0L && SystemClock.elapsedRealtime() - lastImpactAt < TOUCH_WINDOW_MS) {
+            val isReciprocalTouchPair = touchMode &&
+                isRecentLocalImpact() &&
+                touchCandidates.size == 1 &&
+                touchCandidates.containsKey(endpointId)
+            if (isReciprocalTouchPair) {
                 client.acceptConnection(endpointId, payloadCallback)
                     .addOnSuccessListener {
-                        updateNotification(localized("Touch confirmed · securely connected to " + info.endpointName, "تماس تأیید شد · اتصال امن به " + info.endpointName))
+                        updateNotification(localized("Both phones detected the touch · securely pairing with " + info.endpointName, "هر دو گوشی تماس را تشخیص دادند · اتصال امن با " + info.endpointName))
                     }
                     .addOnFailureListener {
-                        updateNotification("Could not accept touch connection: " + (it.localizedMessage ?: "unknown error"))
+                        updateNotification("Could not accept matched touch connection: " + (it.localizedMessage ?: "unknown error"))
                     }
             } else {
                 updateNotification(
@@ -209,7 +214,8 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         if (isRunning) stopPresence(clearEnabled = false)
         getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().remove("last_error").apply()
         val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
-        endpointName = (Build.MODEL ?: "Android") + " · " + androidId.takeLast(4)
+        val modelLabel = (Build.MODEL ?: "Android").replace(Regex("[^A-Za-z0-9_-]"), "").take(12)
+        endpointName = "${modelLabel}-${androidId.takeLast(8)}"
         if (touchMode) {
             startTouchPresence()
             return
@@ -283,18 +289,25 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         val options = DiscoveryOptions.Builder().setStrategy(strategy).build()
         client.startDiscovery(SERVICE_ID, object : EndpointDiscoveryCallback() {
             override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
+                touchCandidates[endpointId] = info.endpointName
                 discoveredEndpointId = endpointId
                 discoveredEndpointName = info.endpointName
-                if (SystemClock.elapsedRealtime() - lastImpactAt < TOUCH_WINDOW_MS &&
-                    endpointName > info.endpointName) {
-                    requestTouchConnection(endpointId, info.endpointName)
+                if (isRecentLocalImpact()) evaluateTouchPairing()
+                else if (touchCandidates.size > 1) {
+                    updateNotification(localized(
+                        "Several GOLD DROP devices are nearby. Move close to only the phone you want to pair with.",
+                        "چند دستگاه GOLD DROP نزدیک هستند. برای اتصال، فقط گوشی موردنظر را نزدیک نگه دارید."
+                    ))
                 }
             }
             override fun onEndpointLost(endpointId: String) {
+                touchCandidates.remove(endpointId)
                 if (discoveredEndpointId == endpointId) {
-                    discoveredEndpointId = null
-                    discoveredEndpointName = null
+                    val remaining = touchCandidates.entries.firstOrNull()
+                    discoveredEndpointId = remaining?.key
+                    discoveredEndpointName = remaining?.value
                 }
+                if (isRecentLocalImpact()) evaluateTouchPairing()
             }
         }, options)
             .addOnSuccessListener {
@@ -330,20 +343,56 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         ))
     }
 
+    private fun isRecentLocalImpact(): Boolean {
+        val elapsed = SystemClock.elapsedRealtime() - lastImpactAt
+        return touchMode && lastImpactAt > 0L && elapsed in 0..TOUCH_WINDOW_MS
+    }
+
+    /**
+     * A device is selected automatically only when exactly one peer is visible.
+     * Both phones must independently detect an impact in the pairing window.
+     * A stable endpoint-name ordering elects exactly one connection initiator.
+     */
+    private fun evaluateTouchPairing() {
+        if (!isRecentLocalImpact()) return
+        when {
+            touchCandidates.size > 1 -> updateNotification(localized(
+                "Pairing paused: more than one GOLD DROP phone is nearby. Separate the other phones and try again.",
+                "جفت‌سازی متوقف شد: بیش از یک گوشی GOLD DROP نزدیک است. گوشی‌های دیگر را دور کنید و دوباره تلاش کنید."
+            ))
+            touchCandidates.size == 1 -> {
+                val candidate = touchCandidates.entries.first()
+                if (endpointName > candidate.value) {
+                    requestTouchConnection(candidate.key, candidate.value)
+                } else {
+                    updateNotification(localized(
+                        "Touch detected. Waiting for the other phone to confirm the same touch.",
+                        "تماس تشخیص داده شد. منتظر تأیید همان تماس از گوشی مقابل هستیم."
+                    ))
+                }
+            }
+            else -> updateNotification(localized(
+                "Touch detected. Searching for the matching GOLD DROP phone…",
+                "تماس تشخیص داده شد. در حال پیدا کردن گوشی متناظر GOLD DROP…"
+            ))
+        }
+    }
+
     private fun requestTouchConnection(endpointId: String, name: String) {
         val now = SystemClock.elapsedRealtime()
-        if (!touchMode || lastImpactAt <= 0L || now - lastImpactAt > TOUCH_WINDOW_MS ||
-            now - lastConnectAttemptAt < CONNECT_COOLDOWN_MS || outgoingEndpointId != null ||
-            connectedEndpointId == endpointId) return
+        if (!isRecentLocalImpact() || touchCandidates.size != 1 ||
+            touchCandidates[endpointId] != name ||
+            now - lastConnectAttemptAt < CONNECT_COOLDOWN_MS ||
+            outgoingEndpointId != null || connectedEndpointId != null) return
         lastConnectAttemptAt = now
         outgoingEndpointId = endpointId
         client.requestConnection(endpointName, endpointId, lifecycleCallback)
             .addOnSuccessListener {
-                updateNotification("Touch detected · connecting to " + name)
+                updateNotification("Both phones must detect the touch · connecting to " + name)
             }
             .addOnFailureListener { error ->
                 outgoingEndpointId = null
-                updateNotification("Could not connect after touch: " + (error.localizedMessage ?: "unknown error"))
+                updateNotification("Could not connect after matched touch: " + (error.localizedMessage ?: "unknown error"))
             }
     }
 
@@ -358,12 +407,10 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         if (impact >= IMPACT_THRESHOLD_G * SensorManager.GRAVITY_EARTH &&
             now - lastImpactAt > IMPACT_DEBOUNCE_MS) {
             lastImpactAt = now
-            discoveredEndpointId?.let { id ->
-                requestTouchConnection(id, discoveredEndpointName ?: "Nearby GOLD SHARE")
-            }
+            evaluateTouchPairing()
             updateNotification(localized(
-                "Touch detected · checking nearby GOLD SHARE devices",
-                "تماس تشخیص داده شد · در حال بررسی گوشی‌های نزدیک"
+                "Touch detected · waiting for the same gesture on the selected nearby phone",
+                "تماس تشخیص داده شد · منتظر تشخیص همان حرکت در گوشی نزدیک هستیم"
             ))
         }
     }
@@ -454,6 +501,7 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         outgoingEndpointId = null
         discoveredEndpointId = null
         discoveredEndpointName = null
+        touchCandidates.clear()
         if (clearEnabled) {
             getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
         }
@@ -540,7 +588,7 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         const val ACTION_TOUCH_MODE = "com.golddrop.app.action.TOUCH_MODE"
         private const val IMPACT_THRESHOLD_G = 0.85f
         private const val IMPACT_DEBOUNCE_MS = 550L
-        private const val TOUCH_WINDOW_MS = 5_000L
+        private const val TOUCH_WINDOW_MS = 1_800L
         private const val CONNECT_COOLDOWN_MS = 2_500L
         const val ACTION_DISCOVER = "com.golddrop.app.action.DISCOVER"
         const val ACTION_STOP = "com.golddrop.app.action.STOP"
