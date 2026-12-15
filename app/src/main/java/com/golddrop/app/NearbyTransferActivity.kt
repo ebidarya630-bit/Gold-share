@@ -282,7 +282,7 @@ private class GoldDropNearbyManager(private val context: Context) {
         val payload = completedFiles[id] ?: return
         val name = fileNames[id] ?: return
         val safeName = name.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "received_file" }
-        val uri = payload.asFile().asUri()
+        val uri = payload.asFile()?.asUri() ?: return
         try {
             val input = context.contentResolver.openInputStream(uri) ?: error("Received file is unavailable")
             val folder = File(context.getExternalFilesDir(null), "Received").apply { mkdirs() }
