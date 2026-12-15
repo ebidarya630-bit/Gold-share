@@ -30,6 +30,7 @@ class GoldDropPresenceService : Service() {
     private var mode: String = ACTION_ADVERTISE
     private var endpointName: String = Build.MODEL ?: "Android device"
     private var pendingEndpointId: String? = null
+    private var outgoingEndpointId: String? = null
     private var discoveredEndpointId: String? = null
     private var discoveredEndpointName: String? = null
     private val fileNames = ConcurrentHashMap<Long, String>()
@@ -38,19 +39,28 @@ class GoldDropPresenceService : Service() {
 
     private val lifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
-            pendingEndpointId = endpointId
-            updateNotification(
-                "Connection request from ${info.endpointName}. Review before sharing.",
-                listOf("Accept" to ACTION_ACCEPT, "Decline" to ACTION_DECLINE)
-            )
+            if (endpointId == outgoingEndpointId) {
+                // The user already approved this outgoing request by tapping Connect.
+                client.acceptConnection(endpointId, payloadCallback)
+                    .addOnSuccessListener { updateNotification("Connected to ${info.endpointName}. Waiting for the other phone to approve.") }
+                    .addOnFailureListener { updateNotification("Could not confirm outgoing connection: ${it.localizedMessage}") }
+            } else {
+                pendingEndpointId = endpointId
+                updateNotification(
+                    "Connection request from ${info.endpointName}. Review before sharing.",
+                    listOf("Accept" to ACTION_ACCEPT, "Decline" to ACTION_DECLINE)
+                )
+            }
         }
 
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
             if (result.status.isSuccess) {
                 pendingEndpointId = null
+                outgoingEndpointId = null
                 updateNotification("Connected securely. Waiting for a shared file.")
             } else {
                 pendingEndpointId = null
+                outgoingEndpointId = null
                 updateNotification("Connection was not completed. Still available nearby.")
             }
         }
@@ -124,6 +134,7 @@ class GoldDropPresenceService : Service() {
                 val id = intent.getStringExtra(EXTRA_ENDPOINT_ID) ?: discoveredEndpointId
                 val name = intent.getStringExtra(EXTRA_ENDPOINT_NAME) ?: discoveredEndpointName ?: "Nearby device"
                 if (id != null) {
+                    outgoingEndpointId = id
                     client.requestConnection(endpointName, id, lifecycleCallback)
                         .addOnFailureListener { updateNotification("Could not request connection: ${it.localizedMessage}") }
                     updateNotification("Requesting connection to $name…")
@@ -221,7 +232,7 @@ class GoldDropPresenceService : Service() {
             completedPayloads.remove(id)
             filePayloads.remove(id)
             fileNames.remove(id)
-            updateNotification("File received: ${target.name}. Open GOLD DROP to view or save it.")
+            updateNotification("File received: ${target.name}. Stored in GOLD DROP private Received folder.")
         } catch (error: Exception) {
             updateNotification("Could not store received file: ${error.localizedMessage ?: "unknown error"}")
         }
