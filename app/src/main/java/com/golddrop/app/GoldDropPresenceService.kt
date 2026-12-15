@@ -58,7 +58,7 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
             pendingEndpointId = endpointId
             val direction = if (endpointId == outgoingEndpointId) "Confirm your connection to" else "Connection request from"
-            if (touchMode && SystemClock.elapsedRealtime() - lastImpactAt < TOUCH_WINDOW_MS) {
+            if (touchMode && lastImpactAt > 0L && SystemClock.elapsedRealtime() - lastImpactAt < TOUCH_WINDOW_MS) {
                 client.acceptConnection(endpointId, payloadCallback)
                     .addOnSuccessListener {
                         updateNotification(localized("Touch confirmed · securely connected to " + info.endpointName, "تماس تأیید شد · اتصال امن به " + info.endpointName))
@@ -325,14 +325,14 @@ class GoldDropPresenceService : Service(), SensorEventListener {
         getSharedPreferences("gold_drop_background", MODE_PRIVATE).edit()
             .putBoolean("enabled", true).putBoolean("touch_mode", true).apply()
         updateNotification(localized(
-            "GOLD DROP Touch is armed. Tap the top edges of two nearby phones.",
-            "حالت لمسی GOLD DROP فعال است. دو گوشی را از لبه بالایی به هم تماس دهید."
+            "GOLD DROP Touch is armed. Make a deliberate light contact between two nearby phones.",
+            "حالت لمسی GOLD DROP فعال است. دو گوشی نزدیک را با یک تماس فیزیکی عمدی به هم برسانید."
         ))
     }
 
     private fun requestTouchConnection(endpointId: String, name: String) {
         val now = SystemClock.elapsedRealtime()
-        if (!touchMode || now - lastImpactAt > TOUCH_WINDOW_MS ||
+        if (!touchMode || lastImpactAt <= 0L || now - lastImpactAt > TOUCH_WINDOW_MS ||
             now - lastConnectAttemptAt < CONNECT_COOLDOWN_MS || outgoingEndpointId != null ||
             connectedEndpointId == endpointId) return
         lastConnectAttemptAt = now
