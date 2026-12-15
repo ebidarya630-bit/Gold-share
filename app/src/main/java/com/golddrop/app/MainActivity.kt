@@ -6,41 +6,57 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 
-private data class DropTheme(val name: String, val background: Color, val accent: Color, val special: Boolean = false)
+private data class DropTheme(val name: String, val background: Color, val surface: Color, val accent: Color, val special: Boolean = false)
 
 private val dropThemes = listOf(
-    DropTheme("Gold & Black", Color(0xFF090A0D), Color(0xFFFFC247)),
-    DropTheme("Midnight Blue", Color(0xFF081426), Color(0xFF58B8FF), true),
-    DropTheme("Emerald", Color(0xFF071A16), Color(0xFF48D6A0), true),
-    DropTheme("Royal Purple", Color(0xFF160D24), Color(0xFFBE91FF), true),
-    DropTheme("Crimson", Color(0xFF200D12), Color(0xFFFF7185), true),
-    DropTheme("Arctic", Color(0xFF101A20), Color(0xFF78E5E8), true),
-    DropTheme("Rose Gold", Color(0xFF211511), Color(0xFFE9A68D), true),
-    DropTheme("Silver", Color(0xFF17191D), Color(0xFFD4D9E2), true)
+    DropTheme("Gold & Black", Color(0xFF08090C), Color(0xFF15171D), Color(0xFFFFC45B)),
+    DropTheme("Midnight Blue", Color(0xFF071321), Color(0xFF10243A), Color(0xFF65BDFF), true),
+    DropTheme("Emerald", Color(0xFF071712), Color(0xFF10271F), Color(0xFF55D6A4), true),
+    DropTheme("Royal Purple", Color(0xFF140D20), Color(0xFF251735), Color(0xFFC19AFF), true),
+    DropTheme("Crimson", Color(0xFF1B0B11), Color(0xFF2C141D), Color(0xFFFF788D), true),
+    DropTheme("Arctic", Color(0xFF0B171B), Color(0xFF17282D), Color(0xFF7BE2E5), true),
+    DropTheme("Rose Gold", Color(0xFF1C1210), Color(0xFF2C1D19), Color(0xFFE9A68D), true),
+    DropTheme("Silver", Color(0xFF111318), Color(0xFF22252D), Color(0xFFD8DEE9), true)
 )
+
+private val ink = Color(0xFFF6F3EC)
+private val muted = Color(0xFFA8ABB4)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,213 +64,105 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("gold_drop_settings", MODE_PRIVATE)
         setContent {
             var selectedThemeName by remember { mutableStateOf(prefs.getString("theme", "Gold & Black") ?: "Gold & Black") }
-            var customAccent by remember { mutableStateOf(prefs.getInt("custom_accent", 0xFFFFC247.toInt())) }
-            var showCustomColors by remember { mutableStateOf(false) }
-            var permissionMessage by remember { mutableStateOf("Set up the access GOLD DROP needs on this device.") }
-            var activationStep by remember { mutableStateOf("Not activated yet") }
+            var customAccent by remember { mutableIntStateOf(prefs.getInt("custom_accent", 0xFFFFC45B.toInt())) }
+            var customBackground by remember { mutableIntStateOf(prefs.getInt("custom_background", 0xFF08090C.toInt())) }
+            var showCustom by remember { mutableStateOf(false) }
+            var showIntro by remember { mutableStateOf(true) }
+            var refreshKey by remember { mutableIntStateOf(0) }
+            var statusText by remember { mutableStateOf("Your device setup is ready to check.") }
 
-            val selectedTheme = dropThemes.firstOrNull { it.name == selectedThemeName } ?: dropThemes.first()
-            val accent = if (selectedThemeName == "Custom") Color(customAccent) else selectedTheme.accent
-            val background = if (selectedThemeName == "Custom") Color(0xFF090A0D) else selectedTheme.background
+            LaunchedEffect(Unit) { delay(1900); showIntro = false }
+
+            val preset = dropThemes.firstOrNull { it.name == selectedThemeName } ?: dropThemes.first()
+            val accent = if (selectedThemeName == "Custom") Color(customAccent) else preset.accent
+            val bg = if (selectedThemeName == "Custom") Color(customBackground) else preset.background
+            val surface = if (selectedThemeName == "Custom") Color(0xFF191B21) else preset.surface
             val scheme = darkColorScheme(
-                primary = accent,
-                onPrimary = Color(0xFF17120A),
-                secondary = accent,
-                background = background,
-                surface = background.copy(red = (background.red + 0.045f).coerceAtMost(1f), green = (background.green + 0.045f).coerceAtMost(1f), blue = (background.blue + 0.045f).coerceAtMost(1f)),
-                surfaceVariant = Color(0xFF202127),
-                onSurface = Color(0xFFF5F3EE),
-                onBackground = Color(0xFFF5F3EE),
-                onSurfaceVariant = Color(0xFFB8B7BE)
+                primary = accent, onPrimary = Color(0xFF17120A), secondary = accent,
+                background = bg, surface = surface, surfaceVariant = surface,
+                onSurface = ink, onBackground = ink, onSurfaceVariant = muted
             )
 
-            fun saveTheme(name: String, color: Int? = null) {
+            fun saveTheme(name: String, accentInt: Int? = null, bgInt: Int? = null) {
                 selectedThemeName = name
                 prefs.edit().putString("theme", name).apply()
-                if (color != null) {
-                    customAccent = color
-                    prefs.edit().putInt("custom_accent", color).apply()
-                }
+                accentInt?.let { customAccent = it; prefs.edit().putInt("custom_accent", it).apply() }
+                bgInt?.let { customBackground = it; prefs.edit().putInt("custom_background", it).apply() }
             }
 
-            val cameraLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { granted ->
-                permissionMessage = if (granted) "Camera access enabled. GOLD HAND can use it only during an active session." else "Camera access was declined. Allow it in Android Settings to use GOLD HAND."
+            val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                statusText = if (granted) "Camera permission is ready for an active GOLD HAND session." else "Camera permission was not granted. You can enable it in Android settings."
+                refreshKey++
+            }
+            val permissionsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+                statusText = if (result.values.all { it }) "Nearby permissions are enabled." else "Some permissions are still off. You can retry whenever you like."
+                refreshKey++
             }
 
-            val permissionLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestMultiplePermissions()
-            ) { results ->
-                val allGranted = results.values.all { it }
-                permissionMessage = if (allGranted) "Nearby-device permissions are enabled." else
-                    "Some permissions were declined. You can enable them later in Android Settings."
-                activationStep = if (allGranted) "Permissions checked" else "Needs your attention"
-            }
-
-            fun activateOnDevice() {
+            fun requestNearby() {
                 val required = buildList {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         add(Manifest.permission.BLUETOOTH_SCAN)
                         add(Manifest.permission.BLUETOOTH_ADVERTISE)
                         add(Manifest.permission.BLUETOOTH_CONNECT)
-                    } else {
-                        add(Manifest.permission.ACCESS_FINE_LOCATION)
-                    }
+                    } else add(Manifest.permission.ACCESS_FINE_LOCATION)
                     if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
                 }
-                val missing = required.filter {
-                    ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED
-                }
-                if (missing.isEmpty()) {
-                    permissionMessage = "Nearby-device permissions are already enabled."
-                    activationStep = "Permissions checked"
-                } else {
-                    permissionLauncher.launch(missing.toTypedArray())
+                val missing = required.filter { ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED }
+                if (missing.isEmpty()) { statusText = "All currently required nearby permissions are granted."; refreshKey++ }
+                else permissionsLauncher.launch(missing.toTypedArray())
+            }
+
+            fun openBatterySettings() {
+                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                runCatching { startActivity(intent) }.onFailure {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }
             }
 
-            MaterialTheme(colorScheme = scheme) {
-                Scaffold(containerColor = scheme.background) { padding ->
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 20.dp, vertical = 16.dp),
-                        horizontalAlignment = Alignment.Start
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("GOLD DROP", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-                                Text("Share nearby. Keep control.", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                            }
-                            Box(Modifier.size(42.dp).background(accent.copy(alpha = .14f), CircleShape), contentAlignment = Alignment.Center) {
-                                Text("✦", color = accent, style = MaterialTheme.typography.headlineSmall)
-                            }
-                        }
-                        Spacer(Modifier.height(24.dp))
-                        Text("Appearance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Choose the look that feels right.", color = scheme.onSurfaceVariant)
-                        Spacer(Modifier.height(14.dp))
-                        Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant), shape = RoundedCornerShape(22.dp)) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text("Default theme", fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(10.dp))
-                                ThemeChoice("Gold & Black", Color(0xFFFFC247), selectedThemeName == "Gold & Black") { saveTheme("Gold & Black") }
-                                Spacer(Modifier.height(12.dp))
-                                Text("Special themes", fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(10.dp))
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(dropThemes.filter { it.special }) { theme ->
-                                        Column(
-                                            Modifier.width(76.dp).clickable { saveTheme(theme.name) },
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Box(Modifier.size(48.dp).background(theme.background, CircleShape), contentAlignment = Alignment.Center) {
-                                                Box(Modifier.size(20.dp).background(theme.accent, CircleShape))
-                                                if (selectedThemeName == theme.name) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                            Spacer(Modifier.height(5.dp))
-                                            Text(theme.name, style = MaterialTheme.typography.labelSmall, color = if (selectedThemeName == theme.name) accent else scheme.onSurfaceVariant, maxLines = 1)
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.height(14.dp))
-                                OutlinedButton(onClick = { showCustomColors = !showCustomColors }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (showCustomColors) "Hide custom colors" else "Choose your own color")
-                                }
-                                if (showCustomColors) {
-                                    Spacer(Modifier.height(12.dp))
-                                    Text("Accent color", style = MaterialTheme.typography.labelLarge)
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 10.dp)) {
-                                        items(listOf(0xFFFFC247, 0xFF58B8FF, 0xFF48D6A0, 0xFFBE91FF, 0xFFFF7185, 0xFF78E5E8, 0xFFE9A68D, 0xFFD4D9E2)) { value ->
-                                            val color = Color(value)
-                                            Box(
-                                                Modifier.size(34.dp).background(color, CircleShape)
-                                                    .clickable { saveTheme("Custom", value.toInt()) },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                if (selectedThemeName == "Custom" && customAccent == value.toInt()) Text("✓", color = Color.Black)
-                                            }
-                                        }
-                                    }
-                                    Text("Custom colors are saved on this device.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-                                }
-                            }
-                        }
+            fun openXiaomiAutostart() {
+                val intent = Intent("miui.intent.action.OP_AUTO_START").apply {
+                    addCategory(Intent.CATEGORY_DEFAULT)
+                    setPackage("com.miui.securitycenter")
+                }
+                runCatching { startActivity(intent) }.onFailure {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            }
 
-                        Spacer(Modifier.height(22.dp))
-                        Text("Device activation", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Prepare Android so nearby sharing can work reliably.", color = scheme.onSurfaceVariant)
-                        Spacer(Modifier.height(12.dp))
-                        Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant), shape = RoundedCornerShape(22.dp)) {
-                            Column(Modifier.padding(16.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("1", color = accent, fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Nearby-device permissions", fontWeight = FontWeight.SemiBold)
-                                        Text("Bluetooth access and notifications when needed.", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Text("●", color = accent)
-                                }
-                                Spacer(Modifier.height(12.dp))
-                                Button(onClick = { activateOnDevice() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Activate on this device")
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Text(permissionMessage, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                                HorizontalDivider(Modifier.padding(vertical = 14.dp), color = Color.White.copy(alpha = .10f))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("2", color = accent, fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Background & battery", fontWeight = FontWeight.SemiBold)
-                                        Text("Review Android battery restrictions manually.", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                        runCatching { startActivity(intent) }.onFailure {
-                                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Open battery settings") }
-                                Spacer(Modifier.height(6.dp))
-                                Text("Choose GOLD DROP and allow unrestricted background use if Android offers that option. The choice stays under your control.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                                Spacer(Modifier.height(12.dp))
-                                OutlinedButton(
-                                    onClick = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Open app permissions") }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Spacer(Modifier.height(22.dp))
-                        Text("Sharing modes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(10.dp))
-                        Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant), shape = RoundedCornerShape(20.dp)) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text("GOLD TOUCH", fontWeight = FontWeight.Bold, color = accent)
-                                Text("Prepare nearby Bluetooth discovery.", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                Spacer(Modifier.height(8.dp))
-                                Button(onClick = { activateOnDevice() }, modifier = Modifier.fillMaxWidth()) { Text("Set up GOLD TOUCH") }
-                                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Color.White.copy(alpha = .10f))
-                                Text("GOLD HAND", fontWeight = FontWeight.Bold, color = accent)
-                                Text("Camera access is requested only when you choose to start gesture detection.", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                Spacer(Modifier.height(8.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        val granted = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                                        if (granted) permissionMessage = "Camera access is already enabled. Gesture detection will run only in an active session."
-                                        else cameraLauncher.launch(Manifest.permission.CAMERA)
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Set up GOLD HAND") }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Text("Android keeps final control of permissions and background restrictions. GOLD DROP cannot silently grant access or guarantee always-on discovery when the system restricts background activity.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            val nearbyGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
+                    .all { ContextCompat.checkSelfPermission(this@MainActivity, it) == PackageManager.PERMISSION_GRANTED }
+            } else ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val cameraGranted = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+            val batteryUnrestricted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || powerManager.isIgnoringBatteryOptimizations(packageName)
+
+            MaterialTheme(colorScheme = scheme) {
+                Box(Modifier.fillMaxSize().background(bg)) {
+                    MainScreen(
+                        themeName = selectedThemeName, accent = accent, surface = surface, bg = bg,
+                        showCustom = showCustom, onToggleCustom = { showCustom = !showCustom },
+                        onSelectTheme = { saveTheme(it) },
+                        onCustomAccent = { saveTheme("Custom", it) },
+                        onCustomBackground = { saveTheme("Custom", bgInt = it) },
+                        customAccent = customAccent, customBackground = customBackground,
+                        nearbyGranted = nearbyGranted, cameraGranted = cameraGranted,
+                        notificationsGranted = notificationsGranted, batteryUnrestricted = batteryUnrestricted,
+                        statusText = statusText, refreshKey = refreshKey,
+                        onActivate = { requestNearby() },
+                        onCamera = {
+                            if (cameraGranted) statusText = "Camera is already allowed. GOLD HAND will use it only during an active session."
+                            else cameraLauncher.launch(Manifest.permission.CAMERA)
+                        },
+                        onBattery = { openBatterySettings() },
+                        onXiaomi = { openXiaomiAutostart() },
+                        onAppSettings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
+                        onRefresh = { refreshKey++; statusText = "Device permissions and battery status refreshed." }
+                    )
+                    AnimatedVisibility(visible = showIntro) {
+                        BootIntro(accent = accent, background = bg)
                     }
                 }
             }
@@ -263,15 +171,188 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ThemeChoice(label: String, color: Color, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(if (selected) color.copy(alpha = .12f) else Color.Transparent, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(28.dp).background(color, CircleShape))
-        Spacer(Modifier.width(12.dp))
-        Text(label, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-        if (selected) Text("✓", color = color, fontWeight = FontWeight.Bold)
+private fun MainScreen(
+    themeName: String, accent: Color, surface: Color, bg: Color,
+    showCustom: Boolean, onToggleCustom: () -> Unit, onSelectTheme: (String) -> Unit,
+    onCustomAccent: (Int) -> Unit, onCustomBackground: (Int) -> Unit,
+    customAccent: Int, customBackground: Int,
+    nearbyGranted: Boolean, cameraGranted: Boolean, notificationsGranted: Boolean, batteryUnrestricted: Boolean,
+    statusText: String, refreshKey: Int, onActivate: () -> Unit, onCamera: () -> Unit,
+    onBattery: () -> Unit, onXiaomi: () -> Unit, onAppSettings: () -> Unit, onRefresh: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("GOLD DROP", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                Text("A little closer. A lot more connected.", color = muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Box(Modifier.size(44.dp).clip(CircleShape).background(accent.copy(alpha = .13f)).border(1.dp, accent.copy(alpha = .35f), CircleShape), contentAlignment = Alignment.Center) {
+                Text("✦", color = accent, style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(listOf(surface, bg, accent.copy(alpha = .13f))))
+                .border(1.dp, accent.copy(alpha = .22f), RoundedCornerShape(28.dp)).padding(20.dp)
+        ) {
+            Column {
+                Text("YOUR WORLD. YOUR COLORS.", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("Share in a touch.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("A calm, seamless way to connect nearby devices.", color = muted, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniPill("GOLD TOUCH", accent)
+                    MiniPill("GOLD HAND", accent)
+                }
+            }
+        }
+
+        SectionTitle("Appearance", "Make GOLD DROP yours.", accent)
+        SurfaceCard(surface) {
+            Text("Selected look", color = muted, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(themeName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(14.dp))
+            Text("SPECIAL THEMES", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Spacer(Modifier.height(12.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(dropThemes) { item ->
+                    Column(Modifier.width(78.dp).clickable { onSelectTheme(item.name) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(54.dp).clip(CircleShape).background(item.background).border(if (themeName == item.name) 2.dp else 1.dp, if (themeName == item.name) item.accent else Color.White.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(22.dp).clip(CircleShape).background(item.accent))
+                            if (themeName == item.name) Text("✓", color = item.background, fontWeight = FontWeight.Black)
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        Text(item.name, style = MaterialTheme.typography.labelSmall, color = if (themeName == item.name) accent else muted, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(onClick = onToggleCustom, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) {
+                Text(if (showCustom) "Close custom colors" else "Create my own color")
+            }
+            AnimatedVisibility(showCustom) {
+                Column {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Accent", color = muted, style = MaterialTheme.typography.labelMedium)
+                    ColorSwatches(onCustomAccent)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Background", color = muted, style = MaterialTheme.typography.labelMedium)
+                    ColorSwatches(onCustomBackground, backgrounds = true)
+                    Text("Your selection is saved automatically on this device.", color = muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        SectionTitle("Device activation", "A guided setup, with you in control.", accent)
+        SurfaceCard(surface) {
+            StatusRow("Nearby devices", "Bluetooth discovery permissions", nearbyGranted, accent)
+            Spacer(Modifier.height(12.dp))
+            StatusRow("Notifications", "Needed for supported background service notices", notificationsGranted, accent)
+            Spacer(Modifier.height(12.dp))
+            StatusRow("Battery optimization", "Unrestricted mode helps reliability", batteryUnrestricted, accent)
+            Spacer(Modifier.height(12.dp))
+            StatusRow("Camera", "Only required while using GOLD HAND", cameraGranted, accent)
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onActivate, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                Text("Activate on this device", fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Refresh device status") }
+            Text(statusText, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+        }
+
+        SectionTitle("Xiaomi / HyperOS", "Extra steps for better background reliability.", accent)
+        SurfaceCard(surface) {
+            Text("On Xiaomi phones, battery and auto-start controls may be managed separately by HyperOS. These settings vary by device and software version.", color = muted, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = onXiaomi, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open Xiaomi auto-start settings") }
+            OutlinedButton(onClick = onBattery, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open Android battery settings") }
+            OutlinedButton(onClick = onAppSettings, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) { Text("Open GOLD DROP app settings") }
+        }
+
+        SectionTitle("Sharing modes", "Each mode asks only for what it needs.", accent)
+        SurfaceCard(surface) {
+            ModeCard("GOLD TOUCH", "Discover a nearby device with Bluetooth LE.", "Set up nearby access", accent, onActivate)
+            HorizontalDivider(color = Color.White.copy(alpha = .08f), modifier = Modifier.padding(vertical = 14.dp))
+            ModeCard("GOLD HAND", "Use a hand gesture to present a selected file.", "Allow camera for GOLD HAND", accent, onCamera)
+        }
+        Text("Android always keeps final control of permissions and background limits. Activation prepares the device; it cannot guarantee permanent background discovery on every phone.", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp, bottom = 28.dp))
+    }
+}
+
+@Composable
+private fun BootIntro(accent: Color, background: Color) {
+    val transition = rememberInfiniteTransition(label = "boot")
+    val wave by transition.animateFloat(initialValue = 0.15f, targetValue = 1f, animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "wave")
+    val pulse by transition.animateFloat(initialValue = .72f, targetValue = 1.08f, animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse), label = "pulse")
+    Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(128.dp), contentAlignment = Alignment.Center) {
+                repeat(3) { index ->
+                    Box(Modifier.size((70 + index * 25).dp).alpha((.24f + wave * .22f) / (index + 1)).border(1.5.dp, accent, CircleShape))
+                }
+                Box(Modifier.size((38 * pulse).dp).clip(CircleShape).background(Brush.radialGradient(listOf(accent, accent.copy(alpha = .15f)))))
+                Text("✦", color = background, style = MaterialTheme.typography.headlineMedium)
+            }
+            Spacer(Modifier.height(22.dp))
+            Text("GOLD DROP", color = ink, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
+            Spacer(Modifier.height(7.dp))
+            Text("CONNECTING WORLDS", color = accent, style = MaterialTheme.typography.labelSmall, letterSpacing = 2.2.sp)
+        }
+    }
+}
+
+@Composable
+private fun SurfaceCard(surface: Color, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(surface).border(1.dp, Color.White.copy(alpha = .06f), RoundedCornerShape(24.dp)).padding(16.dp), content = content)
+}
+
+@Composable
+private fun SectionTitle(title: String, subtitle: String, accent: Color) {
+    Column(Modifier.padding(top = 26.dp, bottom = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun MiniPill(label: String, accent: Color) {
+    Box(Modifier.clip(CircleShape).background(accent.copy(alpha = .14f)).padding(horizontal = 12.dp, vertical = 7.dp)) {
+        Text(label, color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun StatusRow(title: String, detail: String, enabled: Boolean, accent: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(if (enabled) Color(0xFF52D69A) else accent.copy(alpha = .8f)))
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Text(if (enabled) "Ready" else "Setup", color = if (enabled) Color(0xFF52D69A) else accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ColorSwatches(onPick: (Int) -> Unit, backgrounds: Boolean = false) {
+    val colors = if (backgrounds) listOf(0xFF08090C, 0xFF071321, 0xFF071712, 0xFF140D20, 0xFF1B0B11, 0xFF101318, 0xFF211A12) else listOf(0xFFFFC45B, 0xFF65BDFF, 0xFF55D6A4, 0xFFC19AFF, 0xFFFF788D, 0xFF7BE2E5, 0xFFE9A68D, 0xFFD8DEE9, 0xFFFFFFFF)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 9.dp)) {
+        items(colors) { value ->
+            Box(Modifier.size(35.dp).clip(CircleShape).background(Color(value)).border(1.dp, Color.White.copy(alpha = .18f), CircleShape).clickable { onPick(value.toInt()) })
+        }
+    }
+}
+
+@Composable
+private fun ModeCard(title: String, description: String, action: String, accent: Color, onClick: () -> Unit) {
+    Column {
+        Text(title, color = accent, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+        Text(description, color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text(action) }
     }
 }
